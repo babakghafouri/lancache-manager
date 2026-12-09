@@ -188,3 +188,73 @@ mod summary_tests {
         assert_eq!(summary.observed_hit_requests, 0);
     }
 }
+
+ 
+/// Bounded newline framing for an append-only telemetry stream.
+/// Partial records survive read boundaries; oversized records are discarded
+/// through the next newline. Rotation/checkpoint ownership stays with the caller.
+#[derive(Default)]
+pub struct LineFramer {
+    pending: Vec<u8>,
+    discarding: bool,
+}
+
+impl LineFramer {
+    pub fn feed(&mut self, bytes: &[u8], mut emit: impl FnMut(anyhow::Result<HttpEvent>)) {
+        const MAX: usize = 64 * 1024;
+        for &byte in bytes {
+            if byte == b'\n' {
+                if self.discarding {
+                    emit(Err(anyhow::anyhow!("HTTP event exceeds 64 KiB")));
+                } else {
+                    emit(std::str::from_utf8(&self.pending)
+                        .map_err(anyhow::Error::from)
+                        .and_then(HttpEvent::parse));
+                }
+                self.pending.clear();
+                self.discarding = false;
+            } else if !self.discarding {
+                if self.pending.len() == MAX {
+                    self.pending.clear();
+                    self.discarding = true;
+                } else {
+                    self.pending.push(byte);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod framing_tests {
+    use super::*;
+    #[test]
+    fn partial_and_oversized_records_recover_at_newline() {
+        let mut framer = LineFramer::default();
+        let mut errors = 0;
+        framer.feed(b"bad", |_| panic!("partial record emitted"));
+        framer.feed(b"\n", |r| { assert!(r.is_err()); errors += 1; });
+        framer.feed(&vec![b'x'; 65537], |_| panic!("partial record emitted"));
+        assert!(framer.pending.is_empty());
+        framer.feed(b"\ninvalid\n", |r| { assert!(r.is_err()); errors += 1; });
+        assert_eq!(errors, 3);
+        assert!(!framer.discarding);
+    }
+    #[test]
+    fn valid_record_split_across_reads() {
+        let line = serde_json::json!({
+            "schema_version":1,"timestamp":"2026-01-01T00:00:00Z",
+            "request_id":"fixture","src_address":"192.0.2.1","src_port":"50000",
+            "dst_address":"192.0.2.2","dst_port":"80","upstream_address":"-",
+            "host":"cdn.example.test","uri":"/file","method":"GET","status":200,
+            "cache_status":"HIT","body_bytes_sent":42,"upstream_response_length":"-",
+            "request_time":"0.1","range":"-"
+        }).to_string() + "\n";
+        let mut framer = LineFramer::default();
+        let mut count = 0;
+        for chunk in line.as_bytes().chunks(7) {
+            framer.feed(chunk, |r| { assert_eq!(r.unwrap().body_bytes_sent, 42); count += 1; });
+        }
+        assert_eq!(count, 1);
+    }
+}
