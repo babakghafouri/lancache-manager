@@ -400,3 +400,36 @@ mod upstream_length_tests {
         }
     }
 }
+
+ 
+/// Bounded checkpoint witness. Detects changed bytes immediately before a
+/// committed boundary even when copytruncate has already regrown the file.
+/// Identical replacement bytes are indistinguishable; prefer rename rotation.
+#[cfg(unix)]
+pub fn checkpoint_witness(file: &std::fs::File, offset: u64) -> std::io::Result<Vec<u8>> {
+    use std::os::unix::fs::FileExt;
+    let length = offset.min(256) as usize;
+    let mut bytes = vec![0; length];
+    file.read_exact_at(&mut bytes, offset - length as u64)?;
+    Ok(bytes)
+}
+
+#[cfg(all(test, unix))]
+mod witness_tests {
+    use super::*;
+    use std::io::{Seek, SeekFrom, Write};
+
+    #[test]
+    fn append_preserves_witness_but_regrown_truncate_changes_it() {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(b"first\nsecond\n").unwrap();
+        let witness = checkpoint_witness(&file, 6).unwrap();
+        file.write_all(b"third\n").unwrap();
+        assert_eq!(checkpoint_witness(&file, 6).unwrap(), witness);
+        file.set_len(0).unwrap();
+        file.seek(SeekFrom::Start(0)).unwrap();
+        file.write_all(b"other\nreplacement\n").unwrap();
+        assert_ne!(checkpoint_witness(&file, 6).unwrap(), witness);
+        assert!(checkpoint_witness(&file, 100).is_err());
+    }
+}
