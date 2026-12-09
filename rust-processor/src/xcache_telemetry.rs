@@ -404,20 +404,38 @@ mod upstream_length_tests {
  
 /// Bounded checkpoint witness. Detects changed bytes immediately before a
 /// committed boundary even when copytruncate has already regrown the file.
+/// Returns a SHA-256 digest rather than retaining raw log bytes.
 /// Identical replacement bytes are indistinguishable; prefer rename rotation.
 #[cfg(unix)]
-pub fn checkpoint_witness(file: &std::fs::File, offset: u64) -> std::io::Result<Vec<u8>> {
+pub fn checkpoint_witness(file: &std::fs::File, offset: u64) -> std::io::Result<[u8; 32]> {
+    use sha2::{Digest, Sha256};
     use std::os::unix::fs::FileExt;
     let length = offset.min(256) as usize;
     let mut bytes = vec![0; length];
     file.read_exact_at(&mut bytes, offset - length as u64)?;
-    Ok(bytes)
+    Ok(Sha256::digest(&bytes).into())
 }
 
 #[cfg(all(test, unix))]
 mod witness_tests {
     use super::*;
+    use sha2::Digest;
     use std::io::{Seek, SeekFrom, Write};
+
+    #[test]
+    fn witness_is_fixed_size_and_uses_only_last_256_bytes() {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&[1; 300]).unwrap();
+        let digest = checkpoint_witness(&file, 300).unwrap();
+        assert_eq!(digest.len(), 32);
+        file.seek(SeekFrom::Start(0)).unwrap();
+        file.write_all(&[2; 44]).unwrap();
+        assert_eq!(checkpoint_witness(&file, 300).unwrap(), digest);
+        file.write_all(&[2]).unwrap();
+        assert_ne!(checkpoint_witness(&file, 300).unwrap(), digest);
+        let empty: [u8; 32] = sha2::Sha256::digest(b"").into();
+        assert_eq!(checkpoint_witness(&file, 0).unwrap(), empty);
+    }
 
     #[test]
     fn append_preserves_witness_but_regrown_truncate_changes_it() {
