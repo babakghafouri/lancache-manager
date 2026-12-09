@@ -100,3 +100,91 @@ mod tests {
         assert!(HttpEvent::parse(&"x".repeat(65537)).is_err());
     }
 }
+
+// Request-level counters only. A sliced request may have mixed origins.
+// Never label these counters as bytes saved or a byte hit ratio.
+#[derive(Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct RequestSummary {
+    pub requests: u64,
+    pub downstream_body_bytes: u64,
+    pub observed_hit_requests: u64,
+    pub observed_miss_requests: u64,
+    pub bypass_requests: u64,
+    pub expired_requests: u64,
+    pub stale_requests: u64,
+    pub updating_requests: u64,
+    pub revalidated_requests: u64,
+    pub unknown_requests: u64,
+    pub error_responses: u64,
+}
+
+impl RequestSummary {
+    /// Add one completed main HTTP request exactly once (deduplication is the caller's duty).
+    /// Reject overflow before mutating counters.
+    pub fn record(&mut self, event: &HttpEvent) -> anyhow::Result<()> {
+        let requests = self.requests.checked_add(1).ok_or_else(|| anyhow::anyhow!("request counter overflow"))?;
+        let bytes = self.downstream_body_bytes.checked_add(event.body_bytes_sent).ok_or_else(|| anyhow::anyhow!("byte counter overflow"))?;
+        let errors = self.error_responses.checked_add(u64::from(event.status >= 400)).ok_or_else(|| anyhow::anyhow!("error counter overflow"))?;
+        let counter = match event.observed_cache_status() {
+            ObservedCacheStatus::Hit => &mut self.observed_hit_requests,
+            ObservedCacheStatus::Miss => &mut self.observed_miss_requests,
+            ObservedCacheStatus::Bypass => &mut self.bypass_requests,
+            ObservedCacheStatus::Expired => &mut self.expired_requests,
+            ObservedCacheStatus::Stale => &mut self.stale_requests,
+            ObservedCacheStatus::Updating => &mut self.updating_requests,
+            ObservedCacheStatus::Revalidated => &mut self.revalidated_requests,
+            ObservedCacheStatus::Unknown => &mut self.unknown_requests,
+        };
+        *counter = counter.checked_add(1).ok_or_else(|| anyhow::anyhow!("status counter overflow"))?;
+        self.requests = requests;
+        self.downstream_body_bytes = bytes;
+        self.error_responses = errors;
+        Ok(())
+    }
+
+    /// Fraction of observed HIT among all completed main requests, including unknowns.
+    /// This is deliberately not the byte hit ratio.
+    pub fn observed_hit_request_ratio(&self) -> Option<f64> {
+        (self.requests > 0).then(|| self.observed_hit_requests as f64 / self.requests as f64)
+    }
+}
+
+#[cfg(test)]
+mod summary_tests {
+    use super::*;
+    fn event(status: &str, bytes: u64, code: u16) -> HttpEvent {
+        HttpEvent {
+            schema_version: 1, timestamp: "2026-01-01T00:00:00Z".into(),
+            request_id: "fixture".into(), src_address: "192.0.2.1".parse().unwrap(),
+            src_port: "50000".into(), dst_address: "192.0.2.2".parse().unwrap(),
+            dst_port: "80".into(), upstream_address: "-".into(),
+            host: "cdn.example.test".into(), uri: "/file".into(), method: "GET".into(),
+            status: code, cache_status: status.into(), body_bytes_sent: bytes,
+            upstream_response_length: "-".into(), request_time: "0.1".into(),
+            range: "-".into(),
+        }
+    }
+    #[test]
+    fn counts_all_statuses_without_guessing_byte_attribution() {
+        let mut summary = RequestSummary::default();
+        assert_eq!(summary.observed_hit_request_ratio(), None);
+        for status in ["HIT", "MISS", "BYPASS", "EXPIRED", "STALE", "UPDATING", "REVALIDATED", "-"] {
+            summary.record(&event(status, 100, 206)).unwrap();
+        }
+        summary.record(&event("-", 0, 502)).unwrap();
+        assert_eq!(summary.requests, 9);
+        assert_eq!(summary.downstream_body_bytes, 800);
+        assert_eq!(summary.observed_hit_requests, 1);
+        assert_eq!(summary.observed_miss_requests, 1);
+        assert_eq!(summary.unknown_requests, 2);
+        assert_eq!(summary.error_responses, 1);
+        assert_eq!(summary.observed_hit_request_ratio(), Some(1.0 / 9.0));
+    }
+    #[test]
+    fn overflow_does_not_partially_update_summary() {
+        let mut summary = RequestSummary { downstream_body_bytes: u64::MAX, ..Default::default() };
+        assert!(summary.record(&event("HIT", 1, 200)).is_err());
+        assert_eq!(summary.requests, 0);
+        assert_eq!(summary.observed_hit_requests, 0);
+    }
+}
