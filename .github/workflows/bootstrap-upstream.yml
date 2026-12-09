@@ -17,17 +17,29 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Import pinned upstream and prepare development branch
+      - name: Import pinned upstream snapshot and prepare development branch
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           upstream=07b150b14f6b6bd5956240cbc87bd7ecc1fcc4dd
-          git fetch https://github.com/regix1/lancache-manager.git "$upstream"
-          if ! git merge-base --is-ancestor "$upstream" HEAD; then
-            git merge --no-ff --allow-unrelated-histories "$upstream" -m "Import pinned LANCache Manager upstream"
+          if [ ! -f .xcache-upstream-commit ]; then
+            git fetch --depth=1 https://github.com/regix1/lancache-manager.git "$upstream"
+            tmp=$(mktemp -d)
+            trap 'rm -rf "$tmp"' EXIT
+            git archive "$upstream" | tar -xf - -C "$tmp"
+            if [ -d "$tmp/.github/workflows" ]; then
+              mv "$tmp/.github/workflows" "$tmp/.github/upstream-workflows"
+            fi
+            test ! -e "$tmp/XCACHE_BOOTSTRAP.md"
+            test -f "$tmp/LICENSE"
+            cp -a "$tmp/." .
+            printf '%s\n' "$upstream" > .xcache-upstream-commit
+            git add -A
+            git commit -m "Import pinned LANCache Manager source; quarantine upstream workflows"
           fi
+          test "$(cat .xcache-upstream-commit)" = "$upstream"
           test -f LICENSE
           if git ls-remote --exit-code --heads origin feature/xcache-infrastructure-v1 >/dev/null; then
             git push origin HEAD:main
