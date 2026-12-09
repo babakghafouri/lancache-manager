@@ -376,3 +376,27 @@ mod file_generation_tests {
         assert_eq!(generation.checkpoint_state(6, &file.metadata().unwrap()), CheckpointState::Truncated);
     }
 }
+
+ 
+/// Parse observed upstream response body lengths, including retries.
+/// Missing or malformed attempts make the total unknown, not zero.
+/// This is not wire traffic or per-slice cache attribution.
+pub fn observed_upstream_body_bytes(value: &str) -> Option<u64> {
+    value.split([',', ':']).try_fold(0u64, |sum, attempt| {
+        sum.checked_add(attempt.trim().parse::<u64>().ok()?)
+    })
+}
+
+#[cfg(test)]
+mod upstream_length_tests {
+    use super::*;
+
+    #[test]
+    fn sums_known_attempts_without_inventing_missing_bytes() {
+        assert_eq!(observed_upstream_body_bytes("12, 30 : 8"), Some(50));
+        assert_eq!(observed_upstream_body_bytes("0"), Some(0));
+        for value in ["-", "", "12, -", "12,", "bad", "18446744073709551615, 1"] {
+            assert_eq!(observed_upstream_body_bytes(value), None);
+        }
+    }
+}
