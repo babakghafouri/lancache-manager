@@ -1,0 +1,137 @@
+using LancacheManager.Core.Interfaces;
+using LancacheManager.Core.Services;
+using LancacheManager.Middleware;
+using LancacheManager.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+
+namespace LancacheManager.Hubs;
+
+[Authorize]
+public class DownloadHub : Hub
+{
+    private readonly ConnectionTrackingService _connectionTrackingService;
+    private readonly SessionService _sessionService;
+    private readonly IActivityRegistry _activityRegistry;
+    private readonly ILogger<DownloadHub> _logger;
+
+    // SignalR groups for role-based messaging
+    public const string AuthenticatedUsersGroup = "AuthenticatedUsers";
+    public const string AdminGroup = "AdminUsers";
+    public const string GuestGroup = "GuestUsers";
+
+    public DownloadHub(
+        ConnectionTrackingService connectionTrackingService,
+        SessionService sessionService,
+        IActivityRegistry activityRegistry,
+        ILogger<DownloadHub> logger)
+    {
+        _connectionTrackingService = connectionTrackingService;
+        _sessionService = sessionService;
+        _activityRegistry = activityRegistry;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Called by account-holder clients to explicitly join the AdminGroup.
+    /// Validates that the caller's session is backed by an account before allowing join.
+    /// </summary>
+    public async Task JoinAuthenticatedGroupAsync()
+    {
+        // The handshake cookie is fixed for the connection's life and goes stale once the token is renewed,
+        // so the session recorded at connect is checked by id. Ending a session or changing its password
+        // aborts its connections.
+        if (!Context.Items.TryGetValue("SessionId", out var id) || id is not Guid sessionId)
+        {
+            _logger.LogWarning("SignalR JoinAuthenticatedGroupAsync rejected - no session: ConnectionId={ConnectionId}", Context.ConnectionId);
+            return;
+        }
+
+        var session = await _sessionService.GetLiveSessionAsync(sessionId);
+        if (session == null || !_sessionService.CanManage(session))
+        {
+            _logger.LogWarning("SignalR JoinAuthenticatedGroupAsync rejected - no management access: ConnectionId={ConnectionId}, SessionType={SessionType}",
+                Context.ConnectionId, session?.SessionType.ToString() ?? "none");
+            return;
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, AdminGroup);
+        _logger.LogDebug("SignalR client joined AdminGroup: ConnectionId={ConnectionId}", Context.ConnectionId);
+    }
+
+    public override async Task OnConnectedAsync()
+    {
+        // The request handler already resolved this handshake's session. With authentication off that may be
+        // the shared session it handed a browser whose cookie was replaced, so the cookie is not read again here.
+        var httpContext = Context.GetHttpContext();
+        var session = httpContext?.GetUserSession();
+        if (session != null)
+        {
+            Context.Items["SessionId"] = session.Id;
+
+            // Register connection with session ID; stop before joining groups or seeding activity if
+            // the session ended or its connections were aborted after this handshake authenticated.
+            var authenticatedAt = ConnectionTrackingService.GetAuthSequence(httpContext?.Items);
+            if (!_connectionTrackingService.RegisterConnection(session.Id, Context.ConnectionId, Context.Abort, authenticatedAt))
+            {
+                return;
+            }
+
+            // Add to appropriate groups
+            await Groups.AddToGroupAsync(Context.ConnectionId, AuthenticatedUsersGroup);
+
+            var canManage = _sessionService.CanManage(session);
+            if (canManage)
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, AdminGroup);
+            }
+            else
+            {
+                await Groups.AddToGroupAsync(Context.ConnectionId, GuestGroup);
+            }
+
+            _logger.LogDebug("SignalR client connected: ConnectionId={ConnectionId}, SessionType={SessionType}",
+                Context.ConnectionId, session.SessionType);
+
+            // Seed the newly-connected client with the current activity/presence snapshot so its
+            // status dots are correct immediately - SignalR cannot replay broadcasts sent before the
+            // client connected.
+            try
+            {
+                var activity = await _activityRegistry.GetSnapshotAsync();
+                var visibleActivity = canManage
+                    ? activity
+                    : ActivityRegistry.ToGuestVisibleSnapshot(activity);
+                await Clients.Caller.SendAsync(SignalREvents.ActivityUpdated, visibleActivity);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to seed activity snapshot: ConnectionId={ConnectionId}", Context.ConnectionId);
+            }
+
+            await base.OnConnectedAsync();
+            return;
+        }
+
+        // No valid session - abort connection
+        _logger.LogWarning("SignalR connection rejected - no valid session: ConnectionId={ConnectionId}", Context.ConnectionId);
+        Context.Abort();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        _connectionTrackingService.UnregisterConnection(Context.ConnectionId);
+
+        if (exception != null)
+        {
+            _logger.LogWarning(exception, "SignalR client disconnected with error: ConnectionId={ConnectionId}",
+                Context.ConnectionId);
+        }
+        else
+        {
+            _logger.LogDebug("SignalR client disconnected: ConnectionId={ConnectionId}", Context.ConnectionId);
+        }
+
+        await base.OnDisconnectedAsync(exception);
+    }
+}

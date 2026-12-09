@@ -1,0 +1,386 @@
+/* ==============================================
+ * USER - Users page, shared session-row helpers, Tooltip overlay
+ * ==============================================
+ *
+ * The Users page is one card: a list pane (search, filter, pinned settings
+ * entries, rows, Create account) and the picked item's detail pane. Its layout,
+ * rows, pane headers and Save bar are in split-view.css; its own facts, copy line
+ * and service rows are the `.users-*` family below. The `.session-row*` and `.session-detail`
+ * helpers stay because Prefill Sessions (PrefillSessionsSection.tsx) builds its
+ * rows on them. The status dot lives in styles/utilities/patterns.css.
+ */
+
+/* ===== TOOLTIP (shared Tooltip + dashboard charts - global, do not remove) ===== */
+
+/* Tooltips sit at the top of the overlay scale (above the drawer at 200/201 and the dropdown
+   panels at 250/251). A tooltip describes whatever the pointer is already on, so it has to paint
+   over the surface that owns that control; a dropdown panel has an opaque background, so at the
+   old value of 90 a tooltip on any row but the first was drawn behind the menu and read as
+   "hover does nothing". Nothing here is interactive, so being topmost costs no clicks. The same
+   value is on EdgeTooltip in Tooltip.tsx - keep the two in step. */
+
+.tooltip-overlay {
+  @apply fixed max-w-xs px-2.5 py-1.5 text-xs pointer-events-none;
+  border-radius: var(--theme-border-radius);
+  z-index: 300;
+  background-color: var(--theme-bg-tertiary);
+  color: var(--theme-text-primary);
+}
+
+.tooltip-edge {
+  @apply pointer-events-none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--theme-card-border);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+
+/* Dark themes separate a floating layer from what it floats over with a lighter fill and a
+   border, never a shadow; light themes keep the shadow. The doughnut chart's canvas tooltip
+   reads the same fill. */
+[data-theme='dark'] .tooltip-edge {
+  background-color: var(--theme-bg-surface);
+  border-color: var(--theme-card-border);
+  box-shadow: none;
+}
+
+/* ==============================================
+ * SESSION ROW (Prefill Sessions, built on top of the shared .mgmt-row)
+ * ============================================== */
+
+/* The whole row is the expand/collapse control, so it needs a pointer; the visible
+   keyboard focus ring comes from the shared .focus-ring--inset applied on the element
+   (inset so the .mgmt-list overflow clip keeps it). */
+.session-row {
+  flex-wrap: wrap;
+  cursor: pointer;
+  gap: 0.5rem 0.75rem;
+}
+
+.session-row > .mgmt-row__body {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.session-row__titleline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Quiet secondary lines. Tones carry the only color - no filled pills. */
+.session-row__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+}
+
+/* The icon and its message are one flex row so a long reason wraps beside the icon rather
+   than starting a second line underneath it. */
+.session-row__meta .is-error {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  color: var(--theme-error);
+}
+
+.session-row__meta .is-error svg {
+  flex-shrink: 0;
+}
+
+.session-row__chevron {
+  flex-shrink: 0;
+}
+
+.session-row > span.session-row__chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+}
+
+/* Row actions and the row menu stay visible at rest. */
+.session-row__actions {
+  opacity: 1;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.session-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+/* ==============================================
+ * USERS PAGE: facts, copy line and prefill service rows of the detail panes
+ * ============================================== */
+
+/* Label above value reads fastest when many short facts sit together; the columns wrap with the
+   pane's width so a phone gets one fact per row. */
+.users-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0;
+}
+
+/* Two groups sit 16px apart, the section's 8px gap plus 8px, so the kinds of fact read as separate
+   blocks by space alone: 16px between groups against 12px between the facts inside one. */
+.users-facts + .users-facts {
+  margin-top: 0.5rem;
+}
+
+.users-facts__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.users-facts__item--wide {
+  grid-column: 1 / -1;
+}
+
+.users-facts dt {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--theme-text-muted);
+}
+
+.users-facts dd {
+  margin: 0;
+  font-size: var(--font-size-base);
+  line-height: 1.4;
+  color: var(--theme-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.users-facts__id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-secondary);
+}
+
+.users-copy-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+}
+
+.users-copy-line__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Prefill service rows ---- */
+
+/* The icon column fits the widest service mark, Battle.net's, which is 1.5 times as wide as tall.
+   A row reads icon, name, then the switch at the end of the name line, before the dropdowns it
+   turns on. Below 1280px the row keeps to the field column, so the switch ends on its
+   right edge with the dropdowns under it. */
+.users-svc,
+.users-svc-head {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.users-svc {
+  max-width: 28rem;
+}
+
+.users-svc-head {
+  display: none;
+}
+
+/* A mark beside its name reads heavier than the name in the same color. */
+.users-svc__icon {
+  justify-self: center;
+  color: var(--theme-text-secondary);
+}
+
+.users-svc__name {
+  min-width: 0;
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+/* Below 1280px: the dropdowns take their own row across the field column, split in two equal
+   halves under the service name, or one dropdown across it when the row has one. */
+.users-svc__cells {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.users-svc--one .users-svc__cells {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.users-svc__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.users-svc__cell-label {
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+}
+
+/* A cell is a 10rem column from 1280px and half the row below it; the dropdown fills it rather
+   than keeping the setting rows' 12rem width. */
+.users-svc__cell .user-settings-dropdown {
+  width: 100%;
+}
+
+.users-svc + .users-svc {
+  margin-top: 0.75rem;
+}
+
+/* Lines the warning up with the service name, past the icon column and its gap, at body size. */
+.users-svc__warning {
+  padding-left: 2.75rem;
+  font-size: var(--font-size-base);
+}
+
+/* Phones: at 390px the 196px switch left the name 62px and "Epic Games" took two lines. The icon
+   column narrows to the Battle.net mark's own 30px and the columns close to 0.5rem, which gives the
+   name 72px; the switch keeps its width. The warning still lines up with the name. */
+@media (max-width: 639.98px) {
+  .users-svc {
+    grid-template-columns: 1.875rem minmax(0, 1fr) auto;
+    column-gap: 0.5rem;
+  }
+
+  .users-svc__warning {
+    padding-left: 2.375rem;
+  }
+}
+
+/* From 1280px: at 1024px the pane is about 510px wide, and two 10rem columns beside the switch
+   left the service name 8px, so "Steam" ran into its switch. */
+@media (min-width: 1280px) {
+  .users-svc-head {
+    display: grid;
+    font-size: var(--font-size-base);
+    color: var(--theme-text-muted);
+  }
+
+  /* A table across the pane: the switch takes its own column right after the name, so every
+     row's switch stands in one column before the dropdowns it turns on. */
+  .users-svc {
+    max-width: none;
+  }
+
+  .users-svc--one,
+  .users-svc-head {
+    grid-template-columns: 2rem minmax(0, 1fr) auto 12rem;
+  }
+
+  .users-svc--two {
+    grid-template-columns: 2rem minmax(0, 1fr) auto 10rem 10rem;
+  }
+
+  .users-svc-head > span:first-child {
+    grid-column: 4;
+  }
+
+  .users-svc-head > span + span {
+    grid-column: 5;
+  }
+
+  .users-svc__cells {
+    display: contents;
+  }
+
+  .users-svc + .users-svc {
+    margin-top: 0;
+  }
+
+  .users-svc__cell-label {
+    display: none;
+  }
+}
+
+/* ==============================================
+ * RESPONSIVE
+ * ============================================== */
+
+/* Phones: Prefill Sessions rows keep identity and disclosure on the first line, with any row
+   actions using the full second line. */
+@media (max-width: 639.98px) {
+  .mgmt-row--interactive.session-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 2.75rem;
+    align-items: center;
+    column-gap: var(--control-gap-compact);
+    row-gap: 0.75rem;
+  }
+
+  .mgmt-row--interactive.session-row > .status-dot {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .mgmt-row--interactive.session-row > .mgmt-row__body {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .mgmt-row--interactive.session-row > .session-row__actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    justify-content: flex-end;
+    gap: var(--control-gap-compact);
+    margin-inline-start: 0;
+  }
+
+  .mgmt-row--interactive.session-row > .session-row__actions:empty {
+    display: none;
+  }
+
+  .session-row__actions button,
+  .session-row__chevron {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  .mgmt-row--interactive.session-row > .session-row__chevron {
+    grid-column: 3;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: end;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  .session-row__actions .btn-icon-square--sm {
+    flex: 0 0 2.75rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

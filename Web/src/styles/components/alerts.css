@@ -1,0 +1,125 @@
+@layer components {
+  /* ==============================================
+   * ALERTS - the variant shows through the fill and the icon color, never a colored side stripe
+   * ============================================== */
+
+  /* Base alert container */
+  .alert {
+    display: flex;
+    align-items: flex-start;
+    padding: 0.75rem 1rem;
+    border-radius: var(--theme-border-radius-lg);
+    border: none;
+    gap: 0.75rem;
+    font-size: var(--font-size-md);
+    line-height: 1.5;
+  }
+
+  .alert-icon {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    padding-top: 1px;
+  }
+
+  .alert-content {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .alert-content pre {
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .alert-close {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    /* A 24px box around the 16px icon, the desktop pointer floor. */
+    padding: 0.25rem;
+    border-radius: var(--theme-border-radius);
+    opacity: 0.7;
+    transition: opacity 150ms ease;
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: inherit;
+  }
+
+  .alert-close:hover {
+    opacity: 1;
+  }
+
+  /* A control that belongs to the message, such as Retry, sits inside the box at its right edge,
+     centered top to bottom; the text wraps beside it. The box's top and bottom padding are equal,
+     so the center of its content line is the center of the box. The text keeps a readable width
+     (the basis below): in a box too narrow for both, the control moves to its own row, still at
+     the right edge, instead of squeezing the text until words split. A pair of controls keeps
+     the gap between them. */
+  .alert:has(> .alert-action) {
+    flex-wrap: wrap;
+  }
+
+  .alert:has(> .alert-action) > .alert-content {
+    flex-basis: 9rem;
+  }
+
+  .alert-action {
+    flex-shrink: 0;
+    display: flex;
+    align-self: center;
+    margin-left: auto;
+    gap: 0.5rem;
+  }
+
+  /* Severity variants */
+  .alert-info {
+    background-color: var(--theme-info-bg);
+    color: var(--theme-info-text);
+  }
+
+  .alert-info .alert-icon {
+    color: var(--theme-info);
+  }
+
+  .alert-success {
+    background-color: var(--theme-success-bg);
+    color: var(--theme-success-text);
+  }
+
+  .alert-success .alert-icon {
+    color: var(--theme-success);
+  }
+
+  .alert-warning {
+    background-color: var(--theme-warning-bg);
+    color: var(--theme-warning-text);
+  }
+
+  .alert-warning .alert-icon {
+    color: var(--theme-warning);
+  }
+
+  .alert-error {
+    background-color: var(--theme-error-bg);
+    color: var(--theme-error-text);
+  }
+
+  .alert-error .alert-icon {
+    color: var(--theme-error);
+  }
+
+  /* An outcome that is not a problem, such as a canceled run: gray, no status color. */
+  .alert-neutral {
+    background-color: var(--theme-bg-tertiary);
+    color: var(--theme-text-primary);
+  }
+
+  .alert-neutral .alert-icon {
+    color: var(--theme-text-secondary);
+  }
+}

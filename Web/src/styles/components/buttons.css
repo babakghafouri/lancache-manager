@@ -1,0 +1,247 @@
+@layer components {
+  /* ==============================================
+   * BUTTONS - Action, Themed, Hover
+   * ============================================== */
+
+  /* Shared filled-button text color + bg transition (variants keep bg/border/hover) */
+  .action-reset,
+  .action-process,
+  .action-delete,
+  .action-stop,
+  .themed-button-primary {
+    color: var(--theme-button-text);
+    transition: background-color 0.2s ease;
+  }
+
+  /* Action Buttons */
+  .action-reset {
+    background-color: var(--theme-action-reset-bg);
+  }
+
+  .action-reset:hover {
+    background-color: var(--theme-action-reset-hover);
+  }
+
+  .action-process {
+    background-color: var(--theme-action-process-bg);
+  }
+
+  .action-process:hover {
+    background-color: var(--theme-action-process-hover);
+  }
+
+  .action-delete {
+    background-color: var(--theme-action-delete-bg);
+  }
+
+  .action-delete:hover {
+    background-color: var(--theme-action-delete-hover);
+  }
+
+  .action-stop {
+    background-color: var(--theme-action-stop-bg);
+  }
+
+  .action-stop:hover {
+    background-color: var(--theme-action-stop-hover);
+  }
+
+  /* Subtle delete hover for icon buttons */
+  .delete-hover {
+    transition:
+      background-color 0.2s,
+      color 0.2s;
+  }
+  .delete-hover:hover {
+    background-color: var(--theme-icon-red-subtle);
+    color: var(--theme-icon-red);
+  }
+
+  /* Theme-aware button border radius. The base token is the control corner shared by buttons,
+     inputs and dropdown triggers, so a button and the picker beside it always agree. Cards take
+     the -lg step and end up at twice this. */
+  .themed-button-radius {
+    border-radius: var(--theme-border-radius);
+  }
+
+  /* Theme-aware Button */
+  .themed-button-primary {
+    border-radius: var(--theme-border-radius);
+    background-color: var(--theme-button-bg);
+    border-color: var(--theme-button-bg);
+  }
+
+  .themed-button-primary:hover {
+    background-color: var(--theme-button-hover);
+    border-color: var(--theme-button-hover);
+  }
+
+  /* Hover button - for popover/list items */
+  .hover-btn {
+    transition: background-color 0.15s ease;
+  }
+
+  .hover-btn:not(:disabled):hover {
+    background-color: var(--theme-bg-surface-hover) !important;
+  }
+
+  /* Keyboard focus ring for buttons, selects and links — global cascade handles suppression on click */
+  button:focus-visible,
+  select:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--theme-border-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  /* Square icon-only Button footprints at md/sm control heights, on the same corner as every
+     other button. */
+  .btn-icon-square {
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    justify-content: center;
+    border-radius: var(--theme-border-radius);
+    border: 1px solid transparent;
+  }
+
+  /* Keep the glyph from being compressed horizontally: the button is a flex row with a
+     gap, so a flex-shrinkable icon collapses its width (renders thin) while its height
+     holds. Pinning shrink to 0 lets the icon keep the square size its sizing classes set. */
+  .btn-icon-square svg {
+    flex-shrink: 0;
+  }
+
+  .btn-icon-square--sm {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  /* Filled icon-squares (kebabs, menus): pressed surface only. */
+  .btn-icon-square.is-open[data-variant='filled'] {
+    background-color: var(--theme-bg-surface-active);
+    color: var(--theme-text-primary);
+  }
+
+  /* Accordion expand: no edge at rest. Given up by color, so the square keeps its 1px
+     border box; keyboard focus is the global 2px ring, which needs no rule here. */
+  button[data-variant='accordion'] {
+    border-color: transparent;
+  }
+
+  /* Wash of the chevron's accent. Beats .bg-themed-accent-subtle (0,1,0) in the same
+     layer; carries no outline, which would outrank the global focus ring. */
+  .btn-icon-square.is-open[data-variant='accordion'] {
+    background-color: var(--theme-accent-subtle);
+    color: var(--theme-text-accent);
+  }
+
+  /* Menu triggers (⋯, gear): primary tint when open, with a transparent resting edge.
+     No `outline` rule: this selector outranks nothing but ties with the global
+     button:focus-visible ring and sits after it, so clearing the outline here left every
+     menu trigger with no keyboard focus indicator at all. Mouse focus is still ring-free
+     through the global *:focus:not(:focus-visible) rule in reset.css.
+     The edge is given up by color, not by `border: none`, so a square trigger keeps the
+     1px border box every icon-square has. */
+  button[data-variant='menu'] {
+    border-color: transparent;
+  }
+
+  /* Only the wash: restating the outline here outranked the global focus ring, so an
+     open trigger reached by keyboard went bare. */
+  button[data-variant='menu'].is-open {
+    background-color: var(--theme-primary-subtle);
+    color: var(--theme-primary);
+  }
+
+  /* Neutral actions share the dropdown fill, without a decorative inset ring.
+     Keyboard focus keeps its separate outline. */
+  .btn-field-surface {
+    background-color: var(--theme-input-bg);
+    box-shadow: none;
+  }
+
+  /* Light themes only: their cards and panels are white like the input fill, so a neutral action
+     would vanish at rest; it rests on the theme's control surface instead, a step off every card,
+     panel and page. Dark themes keep the input fill, which already stands farther from their cards.
+     :where keeps the theme part at zero weight, so a fill class on one button (bg-themed-tertiary)
+     still wins. */
+  :where([data-theme='light']) .btn-field-surface {
+    background-color: var(--theme-bg-surface);
+  }
+
+  .btn-field-surface:not(.is-open):not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--theme-bg-surface-hover);
+  }
+
+  /* Phone: the same 44px touch minimum dropdowns.css gives button.ed-trigger and forms.css gives
+     the segmented control. Without it a standard button standing next to either one is 4px
+     shorter, since those two grow for touch and this box keeps its 40px utility height. An
+     icon-square pins its width to its height, so it takes both axes together: raising only the
+     height would leave it taller than it is wide. The small variant stays out of both rules, it
+     sits in dense rows with no room for a 44px box and gets its touch target from
+     .pointer-target-44 instead. */
+  @media (max-width: 639.98px) {
+    button.button-press.min-h-10:not(.btn-icon-square--sm) {
+      min-height: 44px;
+    }
+
+    button.button-press.btn-icon-square:not(.btn-icon-square--sm) {
+      width: 44px;
+      height: 44px;
+    }
+  }
+
+  /* Grows a small control's pointer target to the 44px touch floor while its visual box keeps
+     the size its row or chip was built around. The overlay is centered, so it takes up the gap
+     beside the control rather than reaching over a neighbor. Moving the floor happens here. */
+  .pointer-target-44 {
+    position: relative;
+  }
+
+  /* A Copy button whose label turns into "Copied" for a moment keeps one width, so it does not
+     jump on click: both labels share one grid cell, the copied one hidden, so the button is as
+     wide as its wider label in every language and button size. */
+  .copy-button-label {
+    display: inline-grid;
+    justify-items: center;
+  }
+
+  .copy-button-label > span {
+    grid-area: 1 / 1;
+  }
+
+  .copy-button-label > span[aria-hidden='true'] {
+    visibility: hidden;
+  }
+
+  /* The content of a busy button or switch half: it keeps its place and stays the control's
+     accessible name (so not `visibility: hidden`), but does not paint under the spinner. Text
+     inherits the transparent color; each element child is faded out, and the `button` in the
+     selector outranks an opacity utility on a child icon. */
+  button .btn-busy-content {
+    color: transparent;
+  }
+
+  button .btn-busy-content > * {
+    opacity: 0;
+  }
+
+  .pointer-target-44::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* Community themes inject unlayered `button { box-shadow }`, which reads as a
+   second rectangle behind small rounded controls. Outrank that element rule. */
+html button,
+html button:hover,
+html button:active {
+  box-shadow: none;
+}

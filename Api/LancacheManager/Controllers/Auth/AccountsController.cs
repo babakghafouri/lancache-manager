@@ -1,0 +1,607 @@
+using FluentValidation;
+using LancacheManager.Core.Interfaces;
+using LancacheManager.Hubs;
+using LancacheManager.Infrastructure.Data;
+using LancacheManager.Infrastructure.Filters;
+using LancacheManager.Infrastructure.Services;
+using LancacheManager.Middleware;
+using LancacheManager.Models;
+using LancacheManager.Security;
+using LancacheManager.Validators;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+
+namespace LancacheManager.Controllers;
+
+/// <summary>
+/// Reads and writes the accounts people sign in with.
+/// </summary>
+/// <remarks>
+/// Three rules run through every action here, and each of them is enforced against the caller's own
+/// account row rather than against the claims on their cookie. The row is the current answer; a claim
+/// is a copy taken when the session was minted.
+///
+/// Every account holder that is not the owner sees every ordinary account but does not see or reach
+/// the owner. This is enforced by the query every action loads its target through, so an account a
+/// caller cannot see is also an account they cannot name by id. A user-role account changes only its
+/// own row; edit, disable and delete of anyone else's answer 403.
+///
+/// The account that owns the installation cannot be deleted, disabled or edited, by anybody
+/// including itself. The wipe action is the exception: only that account can run it, and it
+/// deletes every row including its own.
+///
+/// Administrator and user values remain stored and returned for the primary and ordinary identities,
+/// but account creation always creates an ordinary user account.
+/// </remarks>
+[ApiController]
+[Route("api/accounts")]
+[Authorize(Policy = "AccountHolder")]
+public class AccountsController : ControllerBase
+{
+    private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
+    private readonly IPasswordHasher<UserAccount> _passwordHasher;
+    private readonly SessionService _sessionService;
+    private readonly IdentityAuditService _identityAuditService;
+    private readonly AccountLockout _accountLockout;
+    private readonly ISignalRNotificationService _notifications;
+    private readonly ILogger<AccountsController> _logger;
+    private readonly AccessService _accessService;
+
+    public AccountsController(
+        IDbContextFactory<AppDbContext> dbContextFactory,
+        IPasswordHasher<UserAccount> passwordHasher,
+        SessionService sessionService,
+        IdentityAuditService identityAuditService,
+        AccountLockout accountLockout,
+        ISignalRNotificationService notifications,
+        ILogger<AccountsController> logger,
+        AccessService accessService)
+    {
+        _dbContextFactory = dbContextFactory;
+        _passwordHasher = passwordHasher;
+        _sessionService = sessionService;
+        _identityAuditService = identityAuditService;
+        _accountLockout = accountLockout;
+        _notifications = notifications;
+        _logger = logger;
+        _accessService = accessService;
+    }
+
+    /// <summary>
+    /// Lists the accounts the caller may see: every account for the owner, and every account except
+    /// the owner for any other account holder.
+    /// </summary>
+    [HttpGet]
+    [ProducesResponseType(typeof(List<AccountResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<List<AccountResponse>>> GetAccountsAsync()
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var caller = await LoadCallerAccountAsync(context, HttpContext.GetUserSession());
+
+        var accounts = await MainAdminVisibility.AccountsVisibleTo(context, caller)
+            .OrderBy(a => a.Username)
+            .ToListAsync();
+
+        return Ok(accounts.Select(ToResponse).ToList());
+    }
+
+    /// <summary>
+    /// Reads one account, through the same query the list is built from. An account the caller may
+    /// not see answers as one that does not exist.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(AccountResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AccountResponse>> GetAccountAsync(Guid id)
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var caller = await LoadCallerAccountAsync(context, HttpContext.GetUserSession());
+
+        var account = await MainAdminVisibility.AccountsVisibleTo(context, caller).FirstOrDefaultAsync(a => a.Id == id);
+        if (account == null)
+        {
+            return NotFoundAccount();
+        }
+
+        return Ok(ToResponse(account));
+    }
+
+    /// <summary>
+    /// Creates an account.
+    /// </summary>
+    /// <remarks>
+    /// Every account created here is an ordinary user account; owner creation remains a separate
+    /// setup path.
+    ///
+    /// Throttled because it takes a password, which is the coverage rule every route that accepts a
+    /// secret is held to.
+    /// </remarks>
+    [HttpPost]
+    [EnableRateLimiting("accounts")]
+    [ProducesResponseType(typeof(AccountResponse), StatusCodes.Status201Created)]
+    public async Task<ActionResult<AccountResponse>> CreateAccountAsync([FromBody] CreateAccountRequest request)
+    {
+        // With sign-in off every browser shares one session and no account can be signed in to. An
+        // account made then would also stop that session changing access, since it is not the owner.
+        if (!_accessService.IsAuthenticationEnabled())
+        {
+            return Conflict(new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.SignInOff,
+                Error = "Sign-in is turned off, which keeps no accounts. Turn sign-in on before creating an account"
+            });
+        }
+
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var session = HttpContext.GetUserSession();
+        var caller = await LoadCallerAccountAsync(context, session);
+
+        // The rules the first account was created under, run against this one, so an account made
+        // here cannot hold a password that could not have been chosen at setup. The single validator
+        // is the one place those rules live.
+        var credentials = new AccountCredentialsRequest
+        {
+            Username = request.Username.Trim(),
+            Password = request.Password
+        };
+
+        var validated = new AccountCredentialsRequestValidator().Validate(credentials);
+        if (!validated.IsValid)
+        {
+            return CredentialsRefused(validated.Errors[0].ErrorMessage);
+        }
+
+        var account = new UserAccount
+        {
+            Id = Guid.NewGuid(),
+            Username = credentials.Username,
+            Role = SessionType.User,
+            IsMainAdmin = false,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        account.PasswordHash = _passwordHasher.HashPassword(account, request.Password);
+
+        context.UserAccounts.Add(account);
+
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            // IX_UserAccounts_Username is the only constraint this insert can break, nothing here
+            // setting IsMainAdmin (IX_UserAccounts_IsMainAdmin in AppDbContext.OnModelCreating). Re-reading is what separates a name that
+            // is taken from a write that failed for some other reason, which has to stay a 500.
+            if (!await context.UserAccounts.AnyAsync(a => a.Username == credentials.Username))
+            {
+                throw;
+            }
+
+            _logger.LogWarning(ex, "Account {Username} was not created: the name is already taken", credentials.Username);
+            return Conflict(new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.UsernameTaken,
+                Error = "That username is already taken"
+            });
+        }
+
+        // The switch to sign-in off deletes the accounts it finds once its mode is saved. A create whose check
+        // above read sign-in on but whose save landed after that delete is taken back here.
+        if (!_accessService.IsAuthenticationEnabled())
+        {
+            context.UserAccounts.Remove(account);
+            await context.SaveChangesAsync();
+            return Conflict(new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.SignInOff,
+                Error = "Sign-in is turned off, which keeps no accounts. Turn sign-in on before creating an account"
+            });
+        }
+
+        await RecordAsync(IdentityAuditEvent.AccountCreated, caller, session, account.Id);
+
+        _logger.LogInformation("Account {Username} created with the {Role} role", account.Username, account.Role);
+
+        // Another account holder's accounts table is loaded once and never asked again, so without
+        // this it shows the list as it was before this write until that person reloads the page.
+        await _notifications.NotifyAllAsync(SignalREvents.AccountsChanged);
+
+        return Created($"/api/accounts/{account.Id}", ToResponse(account));
+    }
+
+    /// <summary>
+    /// Renames an account and, when the request carries one, sets a new password on it.
+    /// </summary>
+    /// <remarks>
+    /// This is the only way back into an account that is not the main administrator: the recovery
+    /// endpoint resets that one account and no other, and there is no mail server to send a link
+    /// with. The sessions the old password opened are ended for the same reason recovery ends them -
+    /// a password is replaced because somebody lost it, which is also the shape of somebody else
+    /// having found it.
+    ///
+    /// The main administrator is refused here as well as on role change, disable and delete. Anyone
+    /// who could set that account's password could sign in as the installation owner, which is the
+    /// escalation those refusals exist to close.
+    ///
+    /// Throttled because it takes a password.
+    /// </remarks>
+    [HttpPut("{id:guid}")]
+    [HandlerChecksCaller]
+    [EnableRateLimiting("accounts")]
+    [ProducesResponseType(typeof(AccountResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AccountResponse>> EditAccountAsync(Guid id, [FromBody] EditAccountRequest request)
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var session = HttpContext.GetUserSession();
+        var caller = await LoadCallerAccountAsync(context, session);
+
+        var account = await MainAdminVisibility.AccountsVisibleTo(context, caller).FirstOrDefaultAsync(a => a.Id == id);
+        if (account == null)
+        {
+            return NotFoundAccount();
+        }
+
+        if (account.IsMainAdmin)
+        {
+            return MainAdminRefused();
+        }
+
+        if (caller is { Role: SessionType.User } && account.Id != caller.Id)
+        {
+            return OtherAccountRefused();
+        }
+
+        var credentials = new AccountCredentialsRequest
+        {
+            Username = request.Username.Trim(),
+            Password = request.Password ?? string.Empty
+        };
+
+        // A request that leaves the password alone is not made to restate one, so the password rules
+        // are run only against a password the caller actually sent.
+        var validator = new AccountCredentialsRequestValidator();
+        var validated = request.Password == null
+            ? validator.Validate(credentials, options => options.IncludeProperties(c => c.Username))
+            : validator.Validate(credentials);
+
+        if (!validated.IsValid)
+        {
+            return CredentialsRefused(validated.Errors[0].ErrorMessage);
+        }
+
+        account.Username = credentials.Username;
+        if (request.Password != null)
+        {
+            account.PasswordHash = _passwordHasher.HashPassword(account, request.Password);
+        }
+
+        try
+        {
+            await context.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            if (!await context.UserAccounts.AnyAsync(a => a.Username == credentials.Username && a.Id != account.Id))
+            {
+                throw;
+            }
+
+            _logger.LogWarning(ex, "Account {AccountId} was not renamed: the name is already taken", account.Id);
+            return Conflict(new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.UsernameTaken,
+                Error = "That username is already taken"
+            });
+        }
+
+        if (request.Password != null)
+        {
+            await _sessionService.RevokeAccountSessionsAsync(account.Id, HttpContext.RequestServices);
+
+            // Somebody who locked themselves out is the reason an administrator sets a password for
+            // them, and the lock is a separate term from the password in the sign-in refusal, so the
+            // count of failures has to go with the password that produced them.
+            _accountLockout.Clear(account.Id);
+
+            // The caller is the actor and the account is the target, which is what separates this row
+            // from the one a person changing their own password writes. Without it the trail cannot
+            // answer who could have signed in as this account.
+            await RecordAsync(IdentityAuditEvent.PasswordChanged, caller, session, account.Id);
+        }
+
+        _logger.LogInformation("Account {AccountId} edited", account.Id);
+
+        await _notifications.NotifyAllAsync(SignalREvents.AccountsChanged);
+
+        return Ok(ToResponse(account));
+    }
+
+    /// <summary>
+    /// Turns an account off, or back on.
+    /// </summary>
+    /// <remarks>
+    /// One action for both directions because they are one column, and because an installation that
+    /// can disable an account and not re-enable it has locked somebody out permanently by mistake.
+    ///
+    /// Disabling ends the account's live sessions rather than waiting for them to expire. Session
+    /// validation reads the flag too, so a session survives the disable by no more than its next
+    /// request either way, but leaving the row live would leave it counted and shown as signed in.
+    /// </remarks>
+    [HttpPut("{id:guid}/disabled")]
+    [HandlerChecksCaller]
+    [ProducesResponseType(typeof(AccountResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AccountResponse>> SetDisabledAsync(Guid id, [FromBody] SetAccountDisabledRequest request)
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var session = HttpContext.GetUserSession();
+        var caller = await LoadCallerAccountAsync(context, session);
+
+        var account = await MainAdminVisibility.AccountsVisibleTo(context, caller).FirstOrDefaultAsync(a => a.Id == id);
+        if (account == null)
+        {
+            return NotFoundAccount();
+        }
+
+        if (account.IsMainAdmin)
+        {
+            return MainAdminRefused();
+        }
+
+        if (account.Id == caller?.Id)
+        {
+            return SelfRefused();
+        }
+
+        if (caller is { Role: SessionType.User })
+        {
+            return OtherAccountRefused();
+        }
+
+        account.IsDisabled = request.Disabled;
+        await context.SaveChangesAsync();
+
+        if (request.Disabled)
+        {
+            await _sessionService.RevokeAccountSessionsAsync(account.Id, HttpContext.RequestServices);
+        }
+
+        await RecordAsync(
+            request.Disabled ? IdentityAuditEvent.AccountDisabled : IdentityAuditEvent.AccountEnabled,
+            caller,
+            session,
+            account.Id);
+
+        _logger.LogInformation(
+            "Account {AccountId} was {State}", account.Id, request.Disabled ? "disabled" : "enabled");
+
+        await _notifications.NotifyAllAsync(SignalREvents.AccountsChanged);
+
+        return Ok(ToResponse(account));
+    }
+
+    /// <summary>
+    /// Deletes an account.
+    /// </summary>
+    /// <remarks>
+    /// The row goes and the sessions it opened are revoked. Session validation rejects a session
+    /// whose account is gone, so the revocation is not what makes the person signed out; it is what
+    /// stops the rows sitting in the session list as live.
+    /// </remarks>
+    [HttpDelete("{id:guid}")]
+    [HandlerChecksCaller]
+    [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<MessageResponse>> DeleteAccountAsync(Guid id)
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var session = HttpContext.GetUserSession();
+        var caller = await LoadCallerAccountAsync(context, session);
+
+        var account = await MainAdminVisibility.AccountsVisibleTo(context, caller).FirstOrDefaultAsync(a => a.Id == id);
+        if (account == null)
+        {
+            return NotFoundAccount();
+        }
+
+        if (account.IsMainAdmin)
+        {
+            return MainAdminRefused();
+        }
+
+        if (account.Id == caller?.Id)
+        {
+            return SelfRefused();
+        }
+
+        if (caller is { Role: SessionType.User })
+        {
+            return OtherAccountRefused();
+        }
+
+        if (_accessService.IsAllowedByEnvironment(account.Id))
+        {
+            return EnvironmentRefused();
+        }
+
+        // Before the row goes, as the account reset does, so a clear that fails deletes nothing and can
+        // be retried; a game login saved by a deleted account would keep signing prefill in as them.
+        var ids = new HashSet<Guid> { account.Id };
+        await HttpContext.RequestServices.GetRequiredService<SteamAuthStorageService>().ClearAccountLoginsAsync(ids, CancellationToken.None);
+        await HttpContext.RequestServices.GetRequiredService<EpicAuthStorageService>().ClearAccountLoginsAsync(ids, CancellationToken.None);
+        await HttpContext.RequestServices.GetRequiredService<XboxAuthStorageService>().ClearAccountLoginsAsync(ids, CancellationToken.None);
+
+        context.UserAccounts.Remove(account);
+        await context.SaveChangesAsync();
+        // After the delete is saved, so a failed save leaves the account its sign-in links.
+        _accessService.ForgetAccounts([account.Id]);
+
+        await _sessionService.RevokeAccountSessionsAsync(account.Id, HttpContext.RequestServices);
+
+        await RecordAsync(IdentityAuditEvent.AccountDeleted, caller, session, account.Id);
+
+        _logger.LogInformation("Account {AccountId} deleted", account.Id);
+
+        await _notifications.NotifyAllAsync(SignalREvents.AccountsChanged);
+
+        return Ok(MessageResponse.Ok("Account deleted"));
+    }
+
+    /// <summary>
+    /// Deletes every account, including the one that owns the installation, and ends every session.
+    /// </summary>
+    /// <remarks>
+    /// Single-account delete refuses the main administrator so that row cannot vanish by accident.
+    /// This is the explicit exception: the owner is emptying the table so the first-admin wizard can
+    /// run again. Anyone who is not that owner is refused with its own message and stage key, because
+    /// a refusal that talks about an ordinary account role names an action the person did not take.
+    /// A missing account row - API key only, or authentication off - is not treated as ownership.
+    ///
+    /// The delete is <see cref="AccessService.DeleteEveryAccountAsync"/>, the one the switch to
+    /// unauthenticated access runs: each removed row is recorded as
+    /// <see cref="IdentityAuditEvent.AccountDeleted"/> in the delete's own save, the saved game logins
+    /// go with the accounts, and every session is deleted rather than revoked one account at a time.
+    /// The claim window is opened again so first-admin creation does not wait for a restart on a
+    /// process that has already been up longer than the hour.
+    /// </remarks>
+    [HttpPost("wipe")]
+    [HandlerChecksCaller]
+    [ProducesResponseType(typeof(MessageResponse), StatusCodes.Status200OK)]
+    public async Task<ActionResult<MessageResponse>> WipeAccountsAsync()
+    {
+        await using var context = await _dbContextFactory.CreateDbContextAsync();
+        var session = HttpContext.GetUserSession();
+        var caller = await LoadCallerAccountAsync(context, session);
+
+        if (caller?.IsMainAdmin != true)
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new AccountRefusalResponse
+                {
+                    StageKey = AccountRefusalResponse.WipeRequiresMainAdmin,
+                    Error = "Only the account that owns this installation can delete every account"
+                });
+        }
+
+        var accountIds = await context.UserAccounts.Select(account => account.Id).ToListAsync();
+        if (accountIds.Any(_accessService.IsAllowedByEnvironment))
+        {
+            return EnvironmentRefused();
+        }
+
+        await _accessService.DeleteEveryAccountAsync(caller.Id, session?.Id, HttpContext.RequestServices);
+
+        _logger.LogWarning("Every account was deleted, including the one that owns the installation");
+
+        return Ok(MessageResponse.Ok("Accounts deleted"));
+    }
+
+    private static async Task<UserAccount?> LoadCallerAccountAsync(AppDbContext context, UserSession? session)
+    {
+        return session?.AccountId is { } accountId
+            ? await context.UserAccounts.FirstOrDefaultAsync(a => a.Id == accountId)
+            : null;
+    }
+
+    /// <summary>
+    /// Records the change against the caller. Both actor columns are null for a caller that has
+    /// neither an account nor a session row, and a failed write is swallowed inside the audit service
+    /// so that a logging fault cannot undo an account change that already committed.
+    /// </summary>
+    private Task RecordAsync(
+        IdentityAuditEvent auditEvent, UserAccount? caller, UserSession? session, Guid targetAccountId)
+    {
+        return _identityAuditService.RecordAsync(auditEvent, caller?.Id, session?.Id, targetAccountId);
+    }
+
+    private static AccountResponse ToResponse(UserAccount account)
+    {
+        return new AccountResponse
+        {
+            Id = account.Id,
+            Username = account.Username,
+            Role = account.Role,
+            IsMainAdmin = account.IsMainAdmin,
+            IsDisabled = account.IsDisabled,
+            CreatedAtUtc = DateTime.SpecifyKind(account.CreatedAtUtc, DateTimeKind.Utc),
+            LastLoginAtUtc = account.LastLoginAtUtc is { } lastLogin
+                ? DateTime.SpecifyKind(lastLogin, DateTimeKind.Utc)
+                : null
+        };
+    }
+
+    private NotFoundObjectResult NotFoundAccount()
+    {
+        return NotFound(new AccountRefusalResponse
+        {
+            StageKey = AccountRefusalResponse.AccountNotFound,
+            Error = "No such account"
+        });
+    }
+
+    private ObjectResult MainAdminRefused()
+    {
+        return StatusCode(
+            StatusCodes.Status403Forbidden,
+            new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.MainAdminProtected,
+                Error = "The account that owns this installation cannot be changed here"
+            });
+    }
+
+    /// <summary>
+    /// Refuses deleting an account an environment variable allows. It is removed from the variable
+    /// first; otherwise its next sign-in would create it again.
+    /// </summary>
+    private ObjectResult EnvironmentRefused()
+    {
+        return StatusCode(
+            StatusCodes.Status409Conflict,
+            new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.EnvironmentManaged,
+                Error = "This account is allowed by an environment variable. Remove it from the variable before deleting it"
+            });
+    }
+
+    /// <summary>
+    /// Refuses a change the caller is making to its own account. Delete and disable both end the
+    /// caller's own sessions, and neither can be put back by the person who did it.
+    /// Renaming and setting a password on your own account are not refused here.
+    /// </summary>
+    private ObjectResult SelfRefused()
+    {
+        return StatusCode(
+            StatusCodes.Status403Forbidden,
+            new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.SelfProtected,
+                Error = "You cannot delete or disable the account you are signed in as"
+            });
+    }
+
+    /// <summary>
+    /// Refuses a user-role account's edit, disable or delete of an account that is not its own.
+    /// </summary>
+    private ObjectResult OtherAccountRefused()
+    {
+        return StatusCode(
+            StatusCodes.Status403Forbidden,
+            new AccountRefusalResponse
+            {
+                StageKey = AccountRefusalResponse.OwnAccountOnly,
+                Error = "You can change only your own account"
+            });
+    }
+
+    private BadRequestObjectResult CredentialsRefused(string error)
+    {
+        return BadRequest(new AccountRefusalResponse
+        {
+            StageKey = AccountRefusalResponse.CredentialsRejected,
+            Error = error
+        });
+    }
+}

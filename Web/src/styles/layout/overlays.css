@@ -1,0 +1,159 @@
+@layer components {
+  /* ===== UNIVERSAL OVERLAY FIXES ===== */
+
+  /* Fix ALL dropdown containers */
+  @supports selector(:has(div)) {
+    .relative:has(> .absolute),
+    .relative:has(.fixed + .absolute) {
+      position: relative !important;
+      z-index: auto !important;
+    }
+  }
+
+  /* Fix ALL absolute positioned overlays */
+  .absolute.z-20,
+  .absolute.z-10,
+  .absolute[class*='top-']:not(.input-icon):not(.nav-indicator),
+  .absolute[class*='right-']:not(.input-icon):not(.nav-indicator),
+  .absolute[class*='left-']:not(.input-icon):not(.nav-indicator),
+  .absolute[class*='bottom-']:not(.input-icon):not(.nav-indicator),
+  .relative > .absolute:not(.input-icon):not(.nav-indicator) {
+    position: absolute !important;
+    z-index: 60 !important;
+  }
+
+  /* Input icons should stay at normal z-index */
+  .input-icon {
+    z-index: 1 !important;
+    pointer-events: none;
+  }
+
+  /* Fix backdrop overlays */
+  .fixed.inset-0.z-10,
+  .fixed.inset-0.z-20,
+  .relative > .fixed {
+    position: fixed !important;
+    z-index: 50 !important;
+    pointer-events: auto !important;
+  }
+
+  /* CRITICAL FIX: Ensure parent containers don't expand when dropdowns open */
+  /* Note: inline-block may not work correctly in flex/grid contexts - consider reviewing if layout issues occur */
+  @supports selector(:has(div)) {
+    .relative:has(> .fixed + .absolute),
+    .relative:has(> .absolute.z-20) {
+      position: relative !important;
+      overflow: visible !important;
+      display: inline-block !important;
+      vertical-align: top !important;
+    }
+  }
+
+  /* Settings button specific - prevent layout shift */
+  @supports selector(:has(div)) {
+    .relative:has(button svg.lucide-settings) {
+      position: relative !important;
+      display: inline-block !important;
+      vertical-align: top !important;
+    }
+
+    /* Ensure dropdown is positioned from button, not affecting layout */
+    .relative:has(button svg.lucide-settings) > .absolute {
+      position: absolute !important;
+      z-index: 60 !important;
+      top: calc(100% + 0.5rem) !important;
+      right: 0 !important;
+      margin: 0 !important;
+    }
+  }
+
+  /* Prevent any layout reflow when dropdown opens */
+  .relative > .fixed + .absolute {
+    position: absolute !important;
+    top: calc(100% + 0.5rem) !important;
+    margin: 0 !important;
+  }
+
+  /* Info icon tooltip specific */
+  .relative.inline-block > div:not(:first-child) {
+    position: absolute !important;
+    z-index: 90 !important;
+  }
+
+  /* Radix UI or similar library tooltips */
+  [data-radix-popper-content-wrapper],
+  [data-state='open'],
+  [data-state='closed'],
+  [role='tooltip'] {
+    position: absolute !important;
+    z-index: 90 !important;
+  }
+
+  /* Ensure modals stay on top */
+  .fixed.inset-0.bg-black {
+    z-index: 80 !important;
+  }
+
+  /* Prevent overflow issues on containers */
+  @supports selector(:has(div)) {
+    .relative:has(.absolute) {
+      overflow: visible !important;
+    }
+  }
+
+  /* Ensure dropdown content is absolute. Help popovers use the same two classes
+     but portal onto the body and have to sit above a modal (Modal.tsx starts at
+     80); their own rule in help-popover.css owns the stacking. */
+  .absolute.themed-card:not(.help-popover) {
+    position: absolute !important;
+    z-index: 60 !important;
+  }
+
+  /* ===== END UNIVERSAL OVERLAY FIXES ===== */
+
+  /* transition-property/transition-duration are each a single non-additive value, not merged
+     across rules - .button-press used to declare its own transition-property: transform (via the
+     transition-transform utility) and, cascading after this rule at equal specificity, silently
+     replaced this whole property list instead of adding to it. Every button's hover/color changes
+     were snapping instantly app-wide; only the active-press scale ever actually animated. Both
+     concerns now live in one place, with one duration per property, matched positionally. */
+  .smooth-transition {
+    transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+    transition-duration: 180ms, 180ms, 180ms, 180ms, 180ms, 75ms;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .button-press:not([aria-disabled='true']) {
+    @apply active:scale-95;
+  }
+
+  /* Custom Scrollbar Classes (for specific overrides) - Theme aware */
+  .custom-scrollbar {
+    /* Firefox */
+    scrollbar-width: thin;
+    scrollbar-color: var(--theme-scrollbar-thumb) var(--theme-scrollbar-track);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-track {
+    background: var(--theme-scrollbar-track);
+    border-radius: var(--theme-border-radius);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--theme-scrollbar-thumb);
+    border-radius: var(--theme-border-radius);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: var(--theme-scrollbar-hover);
+  }
+
+  .custom-scrollbar::-webkit-scrollbar-corner {
+    background: var(--theme-scrollbar-track);
+  }
+}

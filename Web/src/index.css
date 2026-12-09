@@ -1,0 +1,52 @@
+/* Base */
+@import './styles/base/typography.css';
+@import './styles/base/reset.css';
+
+/* Layout */
+@import './styles/app.css';
+@import './styles/layout/mobile.css';
+@import './styles/layout/overlays.css';
+
+/* Components */
+@import './styles/components/alerts.css';
+@import './styles/components/badges.css';
+@import './styles/components/buttons.css';
+@import './styles/components/cards.css';
+@import './styles/components/chips.css';
+@import './styles/components/collapsible.css';
+@import './styles/components/custom-scrollbar.css';
+@import './styles/components/data-table.css';
+@import './styles/components/dropdowns.css';
+@import './styles/components/forms.css';
+@import './styles/components/modals.css';
+@import './styles/components/progress.css';
+@import './styles/components/help-popover.css';
+@import './styles/components/toggle-pill.css';
+@import './styles/components/drawer.css';
+@import './styles/components/error-boundary.css';
+@import './styles/components/game-image.css';
+
+/* Utilities */
+@import './styles/utilities/colors.css';
+@import './styles/utilities/animations.css';
+@import './styles/utilities/responsive.css';
+@import './styles/utilities/patterns.css';
+
+/* Features */
+@import './styles/features/header.css';
+@import './styles/features/dashboard.css';
+@import './styles/features/service-analytics.css';
+@import './styles/features/recent-downloads.css';
+@import './styles/features/management.css';
+@import './styles/features/user.css';
+@import './styles/features/split-view.css';
+@import './styles/features/auth.css';
+@import './styles/features/edit-mode.css';
+@import './styles/features/events.css';
+@import './styles/features/downloads.css';
+@import './styles/features/prefill.css';
+@import './styles/features/game-detection.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

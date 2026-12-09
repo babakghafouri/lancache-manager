@@ -1,0 +1,92 @@
+/* ==============================================
+ * EDIT MODE - Mobile edit mode wiggle animations
+ * ============================================== */
+
+/* ===== MOBILE EDIT MODE STYLES ===== */
+
+/* Wiggle animation - iOS-style home screen editing (gentle, slow) */
+@keyframes cardWiggle {
+  0%,
+  100% {
+    transform: rotate(-0.3deg);
+  }
+  50% {
+    transform: rotate(0.3deg);
+  }
+}
+
+/* Subtle pulse for selected card */
+@keyframes selectedPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px var(--theme-primary-strong);
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--theme-primary-muted);
+  }
+}
+
+/* Edit mode container - enables animations on cards */
+.edit-mode-active .edit-mode-card {
+  animation: cardWiggle 0.5s ease-in-out infinite;
+  cursor: pointer;
+}
+
+/* Stagger the wiggle for natural feel */
+.edit-mode-active .edit-mode-card:nth-child(2n) {
+  animation-delay: 0.1s;
+}
+
+.edit-mode-active .edit-mode-card:nth-child(3n) {
+  animation-delay: 0.2s;
+}
+
+.edit-mode-active .edit-mode-card:nth-child(4n) {
+  animation-delay: 0.15s;
+}
+
+/* Selected card in edit mode */
+.edit-mode-card.card-selected {
+  animation:
+    cardWiggle 0.5s ease-in-out infinite,
+    selectedPulse 1.5s ease-in-out infinite;
+  z-index: 10;
+  transform-origin: center center;
+  border-radius: var(--theme-border-radius-lg);
+}
+
+/* Card drag handle in edit mode */
+.edit-mode-handle {
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.edit-mode-active .edit-mode-handle {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Instruction banner animation */
+@keyframes bannerSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.edit-mode-banner {
+  animation: bannerSlideIn 0.3s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edit-mode-banner {
+    animation: none;
+  }
+}

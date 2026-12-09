@@ -1,0 +1,41 @@
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useConfig } from '@contexts/useConfig';
+import type { DatasourceInfo } from '../types';
+
+interface DiskObjectCapability {
+  available: boolean;
+  /** The text a disabled disk-object action shows for why it is unavailable. */
+  denialMessage: string;
+}
+
+/**
+ * Fleet-wide availability of disk-level logical-object operations: per-game and per-service
+ * cache removal, corruption detection/removal, and eviction removal. Every enabled datasource
+ * must have one resolved cache-key scheme because cross-datasource mutations must not partially
+ * succeed. Whole-cache clear never depends on this capability.
+ */
+export function useDiskObjectCapability(): DiskObjectCapability {
+  const { config } = useConfig();
+  const { t } = useTranslation();
+  return useMemo<DiskObjectCapability>(() => {
+    const enabled = config.dataSources.filter((datasource: DatasourceInfo) => datasource.enabled);
+    const available =
+      enabled.length > 0 &&
+      enabled.every((datasource: DatasourceInfo) => datasource.canMapLogicalObjects === true);
+    const blockedDatasource = enabled.find(
+      (datasource: DatasourceInfo) => datasource.canMapLogicalObjects !== true
+    );
+
+    return {
+      available,
+      // With no enabled datasource there is no datasource to name. Otherwise the server sends a
+      // reason with every datasource that cannot map objects, and none when all can, in which case
+      // the actions are available and no message is shown.
+      denialMessage:
+        enabled.length === 0
+          ? t('management.capability.diskObjectsUnavailable')
+          : (blockedDatasource?.capabilityDenialReason ?? '')
+    };
+  }, [config.dataSources, t]);
+}

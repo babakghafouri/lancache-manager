@@ -1,0 +1,439 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591;1570;1573</NoWarn>
+    <!-- Enable server GC for better performance -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+
+    <!-- Detect Rust target based on runtime identifier -->
+    <RustTarget Condition="'$(RuntimeIdentifier)' == ''">current</RustTarget>
+    <RustTarget Condition="'$(RuntimeIdentifier)' == 'win-x64'">windows</RustTarget>
+    <RustTarget Condition="'$(RuntimeIdentifier)' == 'linux-x64'">linux-x64</RustTarget>
+    <RustTarget Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">linux-arm64</RustTarget>
+  </PropertyGroup>
+
+  <!-- Expose internal members (e.g. GetServicesToUnevictAsync) to the test project. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="LancacheManager.Tests" />
+  </ItemGroup>
+
+  <!--
+    Single-source Blizzard/Battle.net TACT catalog. Embedded from the SAME file the Rust
+    log_processor compiles in via include_str!, so the two backends never drift. Read at
+    runtime by BattleNetMappingService via Assembly.GetManifestResourceStream with the
+    LogicalName below. Do NOT copy the catalog data into a second file.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\rust-processor\tact_products.json">
+      <LogicalName>LancacheManager.tact_products.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!--
+    Single-source game key -> Steam appId map for keyed games (Blizzard, Epic, Xbox, Riot)
+    that ALSO exist on Steam. Consulted by SteamAppIds before each service's own art so
+    those games render Steam's header.jpg ("Steam-first, service fallback"). Read at runtime via
+    Assembly.GetManifestResourceStream with the LogicalName below. Do NOT copy the data into a
+    second file.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\rust-processor\steam_fallback_appids.json">
+      <LogicalName>LancacheManager.steam_fallback_appids.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!--
+    Curated game key -> embedded banner map for keyed services
+    (Blizzard/Battle.net + Riot) that have no Steam appId / Epic catalog id. Read at runtime by
+    GameImageFetchService via Assembly.GetManifestResourceStream with the LogicalName below.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Infrastructure\Data\game_banners.json">
+      <LogicalName>LancacheManager.game_banners.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <!--
+    Hard-coded, curated banner JPEGs for the keyed services (Blizzard/Battle.net + Riot).
+    These are composited/curated OFFLINE and embedded as the SOLE source for those banners -
+    game_banners.json maps each game key to an embedded://{file} sentinel and GameImageFetchService
+    loads the bytes from these resources (it NEVER fetches or auto-updates them over the network).
+    Read at runtime via Assembly.GetManifestResourceStream("LancacheManager.banners.{file}.jpg").
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Infrastructure\Data\banners\*.jpg">
+      <LogicalName>LancacheManager.banners.%(Filename).jpg</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Docker.DotNet" Version="3.125.15" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
+    <PackageReference Include="Cronos" Version="0.13.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.4.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.5" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.10" />
+    <!-- Microsoft.Extensions.Caching.Memory and HealthChecks are included transitively via ASP.NET Core -->
+    <PackageReference Include="SteamKit2" Version="3.4.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.11.0" />
+    <PackageReference Include="Scalar.AspNetCore" Version="2.16.18" />
+
+    <!-- OpenTelemetry for Prometheus + Grafana metrics -->
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.15.3" />
+    <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.13.1-beta.1" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.15.1" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.15.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.15.0" />
+
+    <!-- Dead-code / unused-member detection (severities configured in .editorconfig) -->
+    <PackageReference Include="Roslynator.Analyzers" Version="4.14.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!-- Build Rust binaries before .NET build -->
+  <Target Name="BuildRustBinaries" BeforeTargets="BeforeBuild" Condition="'$(SkipRustBuild)' != 'true'">
+    <Message Text="Building Rust binaries for target: $(RustTarget)" Importance="high" />
+
+    <!-- Windows build -->
+    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))" Command="powershell -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\..\..\rust-processor\build.ps1&quot; -Target $(RustTarget)" WorkingDirectory="$(MSBuildProjectDirectory)\..\..\rust-processor" IgnoreExitCode="false" />
+
+    <!-- Linux/Mac: Use Docker or build.ps1 via pwsh. build.sh was removed (stale binary names). -->
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))" Command="pwsh -File build.ps1 -Target $(RustTarget)" WorkingDirectory="$(MSBuildProjectDirectory)/../../rust-processor" IgnoreExitCode="false" />
+  </Target>
+
+  <!--
+    Copy Rust executables to output directory.
+    Binary naming convention (consistent prefix-based):
+      - log_*           : Log file operations (log_processor, log_service_manager)
+      - cache_*         : Cache file operations (cache_clear, cache_corruption, cache_game_detect, cache_steam_remove, cache_epic_remove, cache_blizzard_remove, cache_riot_remove, cache_xbox_remove, cache_service_remove)
+  -->
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) And '$(RuntimeIdentifier)' == '' And '$(SkipRustBuild)' != 'true'">
+    <!-- Development build on Windows - copy from target/release -->
+    <None Include="..\..\rust-processor\target\release\log_processor.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_processor.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\log_service_manager.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_service_manager.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\speed_tracker.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\speed_tracker.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_size.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_size.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_clear.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_clear.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_corruption.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_corruption.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_game_detect.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_game_detect.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_steam_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_steam_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_service_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_service_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_eviction_scan.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_eviction_scan.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_epic_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_epic_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_blizzard_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_blizzard_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_riot_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_riot_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_xbox_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_xbox_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\target\release\cache_purge_log_entries.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_purge_log_entries.exe</Link>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64' And '$(SkipRustBuild)' != 'true'">
+    <!-- Production build for Windows x64 -->
+    <None Include="..\..\rust-processor\bin\win-x64\log_processor.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_processor.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\log_service_manager.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_service_manager.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\speed_tracker.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\speed_tracker.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_size.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_size.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_clear.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_clear.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_corruption.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_corruption.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_game_detect.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_game_detect.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_steam_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_steam_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_service_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_service_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_eviction_scan.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_eviction_scan.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_epic_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_epic_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_blizzard_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_blizzard_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_riot_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_riot_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_xbox_remove.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_xbox_remove.exe</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\win-x64\cache_purge_log_entries.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_purge_log_entries.exe</Link>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64' And '$(SkipRustBuild)' != 'true'">
+    <!-- Production build for Linux x64 -->
+    <None Include="..\..\rust-processor\bin\linux-x64\log_processor">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_processor</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\log_service_manager">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_service_manager</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\speed_tracker">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\speed_tracker</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_size">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_size</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_clear">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_clear</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_corruption">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_corruption</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_game_detect">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_game_detect</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_steam_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_steam_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_service_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_service_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_eviction_scan">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_eviction_scan</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_epic_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_epic_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_blizzard_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_blizzard_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_riot_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_riot_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_xbox_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_xbox_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-x64\cache_purge_log_entries">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_purge_log_entries</Link>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'linux-arm64' And '$(SkipRustBuild)' != 'true'">
+    <!-- Production build for Linux ARM64 -->
+    <None Include="..\..\rust-processor\bin\linux-arm64\log_processor">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_processor</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\log_service_manager">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\log_service_manager</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\speed_tracker">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\speed_tracker</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_size">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_size</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_clear">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_clear</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_corruption">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_corruption</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_game_detect">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_game_detect</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_steam_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_steam_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_service_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_service_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_eviction_scan">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_eviction_scan</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_epic_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_epic_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_blizzard_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_blizzard_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_riot_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_riot_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_xbox_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_xbox_remove</Link>
+    </None>
+    <None Include="..\..\rust-processor\bin\linux-arm64\cache_purge_log_entries">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor\cache_purge_log_entries</Link>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows')) And '$(RuntimeIdentifier)' == '' And '$(SkipRustBuild)' != 'true'">
+    <!-- Development build on Linux/Mac - copy from target/release -->
+    <None Include="../../rust-processor/target/release/log_processor">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/log_processor</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/log_service_manager">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/log_service_manager</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/speed_tracker">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/speed_tracker</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_size">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_size</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_clear">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_clear</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_corruption">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_corruption</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_game_detect">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_game_detect</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_steam_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_steam_remove</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_service_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_service_remove</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_eviction_scan">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_eviction_scan</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_epic_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_epic_remove</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_blizzard_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_blizzard_remove</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_riot_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_riot_remove</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_xbox_remove">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_xbox_remove</Link>
+    </None>
+    <None Include="../../rust-processor/target/release/cache_purge_log_entries">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>rust-processor/cache_purge_log_entries</Link>
+    </None>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,90 @@
+<?xml version="1.0"?>
+<Container version="2">
+    <Name>lancache-manager</Name>
+    <Repository>ghcr.io/regix1/lancache-manager:latest</Repository>
+    <Registry>https://github.com/regix1/lancache-manager/pkgs/container/lancache-manager</Registry>
+    <Network>bridge</Network>
+    <Shell>bash</Shell>
+    <Privileged>false</Privileged>
+    <Support>https://github.com/regix1/lancache-manager/issues</Support>
+    <Project>https://github.com/regix1/lancache-manager</Project>
+    <Overview>LANCache Manager - web UI for monitoring and managing a LANCache server. Prefill Steam, Epic, Battle.net, Riot, and Xbox; process logs; clear and scan the cache; check DNS and cache health.</Overview>
+    <Category>Tools: Network:Other</Category>
+    <WebUI>http://[IP]:[PORT:80]/</WebUI>
+    <Icon>https://raw.githubusercontent.com/regix1/lancache-manager/main/Web/src/assets/icon.png</Icon>
+    <ExtraParams/>
+    <Description>LANCache Manager provides a web dashboard for monitoring and managing your LANCache. Includes embedded PostgreSQL, real-time SignalR updates, Scheduled Prefill for Steam/Epic/Battle.net/Riot/Xbox, Status Check, corruption detection, cache management, and Prometheus metrics. Docs: https://regix1.github.io/lancache-manager/</Description>
+
+    <!-- ===== USER / GROUP ===== -->
+    <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID for file permissions. Unraid default: 99 (nobody)." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+    <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID for file permissions. Unraid default: 100 (users)." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+
+    <!-- ===== PORTS ===== -->
+    <Config Name="WebUI Port" Target="80" Default="8080" Mode="tcp" Description="Host port for the LANCache Manager web interface." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+
+    <!-- ===== VOLUMES ===== -->
+    <Config Name="Data Directory" Target="/data" Default="/mnt/user/appdata/lancache-manager" Mode="rw" Description="Required: database, PostgreSQL data, API key, themes, prefill state, and cached images. To trust a sign-in service with a self-signed or private certificate, put its CA certificate (PEM, .crt) in the certs folder here and restart." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/lancache-manager</Config>
+    <Config Name="LANCache Logs" Target="/logs" Default="/mnt/user/lancache/logs" Mode="ro" Description="Required: path to your LANCache log directory. Keep read-only for monitoring-only. Switch to read/write to allow log removal/rewrites." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/lancache/logs</Config>
+    <Config Name="LANCache Cache" Target="/cache" Default="/mnt/user/lancache/cache" Mode="ro" Description="Required: path to your LANCache cache directory. Keep read-only for monitoring-only. Switch to read/write to enable cache clearing, corruption removal, and game removal." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/lancache/cache</Config>
+    <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Optional but recommended: Docker socket for nginx log reopen and spawning Steam/Epic/Battle.net/Riot/Xbox prefill containers." Type="Path" Display="advanced" Required="false" Mask="false">/var/run/docker.sock</Config>
+
+    <!-- ===== REQUIRED ===== -->
+    <Config Name="Timezone" Target="TZ" Default="America/Chicago" Mode="" Description="Timezone for log timestamps and display. See https://en.wikipedia.org/wiki/List_of_tz_database_time_zones" Type="Variable" Display="always" Required="true" Mask="false">America/Chicago</Config>
+    <Config Name="LANCache Log Path" Target="LanCache__LogPath" Default="/logs/access.log" Mode="" Description="Path to the LANCache access log inside the container. For a bare-metal per-service log folder mounted at /logs, use /logs (or /logs/http if that is what you mounted)." Type="Variable" Display="always" Required="true" Mask="false">/logs/access.log</Config>
+    <Config Name="LANCache Cache Path" Target="LanCache__CachePath" Default="/cache" Mode="" Description="Path to the LANCache cache directory inside the container. Must point at the directory that directly contains the hash folders (00, 1a, ... ff)." Type="Variable" Display="always" Required="true" Mask="false">/cache</Config>
+
+    <!-- ===== POSTGRESQL ===== -->
+    <Config Name="PostgreSQL Mode" Target="POSTGRES_MODE" Default="embedded" Mode="" Description="embedded (default): PostgreSQL runs inside this container. external: connect to a Postgres you run yourself." Type="Variable" Display="advanced" Required="false" Mask="false">embedded</Config>
+    <Config Name="PostgreSQL Username" Target="POSTGRES_USER" Default="lancache" Mode="" Description="PostgreSQL username." Type="Variable" Display="advanced" Required="false" Mask="false">lancache</Config>
+    <Config Name="PostgreSQL Password" Target="POSTGRES_PASSWORD" Default="" Mode="" Description="PostgreSQL password. If unset in embedded mode, a first-run setup page collects credentials. Once set via the UI, they persist in /data." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+    <Config Name="PostgreSQL Host" Target="POSTGRES_HOST" Default="" Mode="" Description="External mode only: hostname or IP of your PostgreSQL server. Ignored when POSTGRES_MODE=embedded." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="PostgreSQL Port" Target="POSTGRES_PORT" Default="5432" Mode="" Description="External mode only: PostgreSQL port." Type="Variable" Display="advanced" Required="false" Mask="false">5432</Config>
+    <Config Name="PostgreSQL Database" Target="POSTGRES_DB" Default="lancache" Mode="" Description="PostgreSQL database name." Type="Variable" Display="advanced" Required="false" Mask="false">lancache</Config>
+
+    <!-- ===== SECURITY ===== -->
+    <Config Name="Enable Authentication" Target="Security__EnableAuthentication" Default="true" Mode="" Description="Default sign-in mode before one is saved in the app. true = API key, username and password. false = Unauthenticated (trusted LAN only). A saved mode is not replaced by this variable." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+    <Config Name="Sign-in Mode" Target="Security__SignInMode" Default="" Mode="" Description="Fixes the sign-in mode from the environment. Values: Password, ApiKeyPassword, ApiKeyOidc, Oidc, Unauthenticated. Leave empty to choose the mode in the app. Read once at start; a change needs a restart. Unauthenticated deletes every account at start; a new admin account is created when sign-in is turned back on." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Google Client ID" Target="Security__Google__ClientId" Default="" Mode="" Description="Single sign-on with Google. Oidc, GitHub, Microsoft and Apple use the same fields under Security__Oidc__, Security__GitHub__, Security__Microsoft__ and Security__Apple__. Add them with Add another Variable." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Google Client Secret" Target="Security__Google__ClientSecret" Default="" Mode="" Description="Client secret for Google sign-in. To keep it out of this template, set Security__Google__ClientSecretFile to a file path instead." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+    <Config Name="Google Owner Subject" Target="Security__Google__OwnerSubject" Default="" Mode="" Description="Google account ID of the owner, who signs in as the primary administrator." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Google Allowed Subjects" Target="Security__Google__AllowedSubjects" Default="" Mode="" Description="Comma-separated Google account IDs allowed to sign in." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Guest Session Duration (Hours)" Target="Security__GuestSessionDurationHours" Default="" Mode="" Description="Default guest session duration in hours (also configurable in the UI)." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Require Auth for Metrics" Target="Security__RequireAuthForMetrics" Default="" Mode="" Description="Require API key for the Prometheus /metrics endpoint. false = /metrics is publicly accessible." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Allowed CORS Origins" Target="Security__AllowedOrigins" Default="" Mode="" Description="Comma-separated list of allowed CORS origins. Empty allows all. Example: http://localhost:3000,https://mysite.com" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Known Proxy Networks" Target="Security__KnownProxyNetworks" Default="" Mode="" Description="Comma-separated CIDR list of trusted reverse proxies for X-Forwarded-For (e.g. 172.16.0.0/12,10.0.0.0/8). Set this when nginx or Traefik fronts the manager so client IPs are correct. Loopback is always trusted." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Trust All Proxies" Target="Security__TrustAllProxies" Default="false" Mode="" Description="Trust every upstream proxy unconditionally. Convenient for local dev. Never enable on an internet-exposed host." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+    <Config Name="Force Secure Cookies" Target="Security__ForceSecureCookies" Default="false" Mode="" Description="Force the Secure flag on the session and sign-in cookies even when the request is not detected as HTTPS. Enable behind a TLS-terminating reverse proxy." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+
+    <!-- ===== NGINX LOG ROTATION ===== -->
+    <Config Name="Nginx Log Rotation Enabled" Target="NginxLogRotation__Enabled" Default="true" Mode="" Description="Signal nginx to reopen logs after the app rewrites them. Containerized nginx needs the Docker socket. Host-run nginx needs Extra Parameters: --pid=host (CAP_KILL is available by default)." Type="Variable" Display="advanced" Required="false" Mask="false">true</Config>
+    <Config Name="Nginx Container Name" Target="NginxLogRotation__ContainerName" Default="auto" Mode="" Description="LANCache container name for log rotation. auto = find containers with lancache in the name." Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+    <Config Name="Nginx Rotation Schedule (Hours)" Target="NginxLogRotation__ScheduleHours" Default="24" Mode="" Description="How often to check whether log rotation is needed, in hours." Type="Variable" Display="advanced" Required="false" Mask="false">24</Config>
+
+    <!-- ===== PREFILL ===== -->
+    <Config Name="Prefill Cache Server IP" Target="Prefill__LancacheIp" Default="" Mode="" Description="Recommended: IP of your LANCache HTTP server (port 80). Prefill then talks to the cache by IP. Strongly recommended for Battle.net and any non-standard DNS setup." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Prefill Network Mode" Target="Prefill__NetworkMode" Default="auto" Mode="" Description="Docker network mode for prefill containers: host, bridge, a Docker network name, or auto." Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+    <Config Name="Prefill DNS IP" Target="Prefill__LancacheDnsIp" Default="auto" Mode="" Description="IP of your lancache-dns (or AdGuard/Pi-hole). Used in bridge mode. auto reuses the detected lancache-dns container IP." Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+    <Config Name="Steam Prefill Docker Image" Target="Prefill__SteamDockerImage" Default="ghcr.io/regix1/steam-prefill-daemon:latest" Mode="" Description="Docker image for Steam prefill containers." Type="Variable" Display="advanced" Required="false" Mask="false">ghcr.io/regix1/steam-prefill-daemon:latest</Config>
+    <Config Name="Epic Prefill Docker Image" Target="Prefill__EpicDockerImage" Default="ghcr.io/regix1/epic-prefill-daemon:latest" Mode="" Description="Docker image for Epic prefill containers." Type="Variable" Display="advanced" Required="false" Mask="false">ghcr.io/regix1/epic-prefill-daemon:latest</Config>
+    <Config Name="Battle.net Prefill Docker Image" Target="Prefill__BattlenetDockerImage" Default="ghcr.io/regix1/battlenet-prefill-daemon:latest" Mode="" Description="Docker image for Battle.net prefill containers." Type="Variable" Display="advanced" Required="false" Mask="false">ghcr.io/regix1/battlenet-prefill-daemon:latest</Config>
+    <Config Name="Riot Prefill Docker Image" Target="Prefill__RiotDockerImage" Default="ghcr.io/regix1/riot-prefill-daemon:latest" Mode="" Description="Docker image for Riot prefill containers." Type="Variable" Display="advanced" Required="false" Mask="false">ghcr.io/regix1/riot-prefill-daemon:latest</Config>
+    <Config Name="Xbox Prefill Docker Image" Target="Prefill__XboxDockerImage" Default="ghcr.io/regix1/xbox-prefill-daemon:latest" Mode="" Description="Docker image for Xbox prefill containers." Type="Variable" Display="advanced" Required="false" Mask="false">ghcr.io/regix1/xbox-prefill-daemon:latest</Config>
+    <Config Name="Prefill Session Timeout (Minutes)" Target="Prefill__SessionTimeoutMinutes" Default="120" Mode="" Description="Lifetime of a non-persistent admin prefill session, in minutes." Type="Variable" Display="advanced" Required="false" Mask="false">120</Config>
+    <Config Name="Prefill Stall Timeout (Seconds)" Target="Prefill__StallTimeoutSeconds" Default="180" Mode="" Description="Advanced: no-progress time before a non-persistent session counts as stalled. Scheduled Prefill uses its own 30-minute cutoff." Type="Variable" Display="advanced" Required="false" Mask="false">180</Config>
+    <Config Name="Prefill Daemon Base Path" Target="Prefill__DaemonBasePath" Default="/data/prefill" Mode="" Description="Container path where prefill session state is stored. Must stay under /data for sibling-container access." Type="Variable" Display="advanced" Required="false" Mask="false">/data/prefill</Config>
+    <Config Name="Prefill Host Data Path" Target="Prefill__HostDataPath" Default="auto" Mode="" Description="Host path that maps to this container's /data volume. Auto-detected from mounts; set only if detection fails." Type="Variable" Display="advanced" Required="false" Mask="false">auto</Config>
+    <Config Name="Prefill Use TCP" Target="Prefill__UseTcp" Default="auto" Mode="" Description="Communicate with prefill daemons over TCP instead of a Unix socket. auto = true on Windows, false on Linux. Linux users only need this to force TCP." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+    <Config Name="Prefill TCP Port" Target="Prefill__TcpPort" Default="45555" Mode="" Description="TCP port the daemon listens on inside its container. TCP mode only." Type="Variable" Display="advanced" Required="false" Mask="false">45555</Config>
+    <Config Name="Prefill Host TCP Port" Target="Prefill__HostTcpPort" Default="" Mode="" Description="TCP port published on the host for prefill containers. Empty = random free port. TCP mode only." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Prefill TCP Host" Target="Prefill__TcpHost" Default="127.0.0.1" Mode="" Description="Host the daemon binds to and the manager connects to over TCP. TCP mode only." Type="Variable" Display="advanced" Required="false" Mask="false">127.0.0.1</Config>
+
+    <!-- ===== DATASOURCES ===== -->
+    <Config Name="LANCache Env File Path" Target="LanCache__EnvFilePath" Default="" Mode="" Description="Path to the lancache .env file for reading CACHE_DISK_SIZE when the Docker socket is unavailable. Leave blank to auto-search common locations." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+    <Config Name="Auto Discover Datasources" Target="LanCache__AutoDiscoverDatasources" Default="false" Mode="" Description="Auto-detect datasources by scanning /cache and /logs for matching subdirectories, up to three levels deep." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+
+    <!-- ===== API / OPTIMIZATION / INTERNAL ===== -->
+    <Config Name="Max Clients Per Request" Target="ApiOptions__MaxClientsPerRequest" Default="1000" Mode="" Description="Max number of clients returned in a single stats request." Type="Variable" Display="advanced" Required="false" Mask="false">1000</Config>
+    <Config Name="Default Clients Limit" Target="ApiOptions__DefaultClientsLimit" Default="100" Mode="" Description="Default client limit when none is provided." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+    <Config Name="Enable GC Management" Target="Optimizations__EnableGarbageCollectionManagement" Default="false" Mode="" Description="Show memory management controls in Management. Useful on low-memory systems." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+    <Config Name="ASP.NET Core URLs" Target="ASPNETCORE_URLS" Default="http://+:80" Mode="" Description="Internal port binding. Do not change unless you know what you are doing." Type="Variable" Display="advanced" Required="false" Mask="false">http://+:80</Config>
+</Container>

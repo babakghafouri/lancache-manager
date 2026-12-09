@@ -1,0 +1,93 @@
+/* ==============================================
+ * HEADER - Icon animations, phone controls and connection indicators
+ * ============================================== */
+
+/* The phone header packs six icon-only controls into one row. Each holds a single glyph and is a
+   44px square, the touch floor, so the shared mobile dropdown rules do not stretch it into a tall
+   rectangle around a 14px icon. Six squares at the 2px gap still fit beside the logo at 390px.
+   min/max-height rather than height, because the shared mobile rule sets height with !important.
+   This block also carries the type and padding the markup used to set inline. The theme preview's
+   exit button joins the row while a preview runs and takes the same square. */
+.header-mobile-controls .ed-trigger,
+.header-mobile-controls .theme-preview-exit {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  max-height: 2.75rem;
+  padding: 0;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+}
+
+/* The shared mobile rules drop dropdown glyphs to 14px, which reads undersized once the control is
+   a 44px square with nothing else in it. */
+.header-mobile-controls .ed-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+
+@keyframes header-float-bounce {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes header-shadow-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(0.85);
+    opacity: 0.15;
+  }
+}
+
+.header-float-bounce {
+  animation: header-float-bounce 2.5s ease-in-out infinite;
+}
+
+.header-shadow-pulse {
+  animation: header-shadow-pulse 2.5s ease-in-out infinite;
+}
+
+.header-icon-shadow {
+  background: radial-gradient(
+    ellipse at center,
+    var(--theme-text-primary-emphasis) 0%,
+    var(--theme-text-primary-strong) 40%,
+    transparent 70%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-float-bounce {
+    animation: none;
+  }
+
+  .header-shadow-pulse {
+    animation: none;
+  }
+}
+
+.connection-dot {
+  border: 2px solid var(--theme-nav-bg);
+}
+
+/* Connected but the last batch refresh had failed sections. A healthy connection draws no dot. */
+.connection-dot--connected.connection-dot--stale {
+  background-color: var(--theme-warning-indicator);
+}
+
+.connection-dot--disconnected {
+  background-color: var(--theme-error);
+}
+
+.connection-dot--reconnecting {
+  background-color: var(--theme-warning);
+}

@@ -1,0 +1,264 @@
+[meta]
+name = "Timber & Stone"
+id = "charcoal-brown"
+description = "Warm browns, rich charcoals, and soft taupes - sophisticated earth tones"
+author = "Nature"
+version = "3.4.5"
+isDark = true
+sharpCorners = false
+
+[colors]
+# Core - Warm brown and taupe
+primaryColor = "#a67c52"
+secondaryColor = "#8b7355"
+accentColor = "#c9a67a"
+
+# Backgrounds - Rich charcoal with warm undertones
+bgPrimary = "#1f1d1b"
+bgSecondary = "#2a2725"
+bgTertiary = "#333130"
+bgHover = "#3d3a38"
+bgElevated = "#262321"
+bgSurface = "#2e2b29"
+bgSurfaceHover = "#3f3d3c"
+bgSurfaceActive = "#3d3a38"
+bgOverlay = "rgba(0,0,0,0.6)"
+
+# Text - Warm creams and tans
+textPrimary = "#ebe5dc"
+textSecondary = "#c9c0b5"
+textMuted = "#9a928a"
+textAccent = "#d4b896"
+textPlaceholder = "#706b65"
+
+# Borders - Warm charcoal
+borderPrimary = "#454240"
+borderSecondary = "#5a5653"
+borderFocus = "#a67c52"
+borderElevated = "#4e4b48"
+borderHover = "#635f5c"
+borderWell = "#3d3a38"
+
+# Navigation
+navBg = "#262321"
+navBorder = "#454240"
+navTabActive = "#a67c52"
+navTabInactive = "#9a928a"
+navTabHover = "#c9c0b5"
+navTabActiveBorder = "#a67c52"
+floatingIconColor = "#a67c52"
+navMobileMenuBg = "#262321"
+navMobileItemHover = "#333130"
+
+# Status colors - WARM PALETTE ONLY (no green/blue)
+success = "#c9a67a"
+successBg = "#3d3528"
+successText = "#e8d4b8"
+warning = "#d4915c"
+warningBg = "#3d2f22"
+warningText = "#f0c9a0"
+error = "#b57161"
+errorBg = "#3d2a28"
+errorText = "#e8b5a6"
+info = "#a8a095"
+infoBg = "#35322f"
+infoText = "#d4cec6"
+waiting = "#a98ba6"
+waitingBg = "#383037"
+waitingText = "#d8c3d4"
+
+# Service colors - Earthy clays, olives, taupes with dusty blue/sage accents
+steamColor = "#6b8095"  # Dusty slate blue
+epicColor = "#b0aca6"  # Warm silver gray
+originColor = "#ffca87"  # Pale caramel clay
+blizzardColor = "#a5baca"  # Pale ice blue-gray
+wsusColor = "#8fbc9a"  # Dusty sage green
+riotColor = "#c87164"  # Terracotta rose
+xboxColor = "#79a061"  # Muted moss green
+ubisoftColor = "#a9839b"  # Dusty rose-mauve
+arenanetColor = "#6f7740"  # Dark olive green
+bsgColor = "#a2924a"  # Khaki brass
+cityofheroesColor = "#74aec4"  # Dusty cerulean
+codColor = "#8b4a23"  # Burnt rust
+daybreakColor = "#dfa98f"  # Pale peach coral
+frontierColor = "#d1a54e"  # Golden bronze
+neverwinterColor = "#7d6489"  # Dusky heather purple
+nexusmodsColor = "#c5672f"  # Muted copper
+nintendoColor = "#ac4038"  # Brick red
+pathofexileColor = "#8d6c26"  # Antique dark gold
+renegadexColor = "#62666c"  # Cool graphite stone
+sonyColor = "#47687c"  # Deep petrol slate
+squareColor = "#653129"  # Dark oxblood brown
+tesoColor = "#7e4a5d"  # Dusky wine
+testColor = "#877e70"  # Neutral warm taupe
+warframeColor = "#4f8b80"  # Deep sea-teal stone
+wargamingColor = "#635b4b"  # Dark field brown
+
+# Components
+cardBg = "#282523"
+cardBorder = "#454240"
+cardOutline = "#a67c52"
+buttonBg = "#a67c52"
+buttonHover = "#8b6844"
+buttonText = "#ffffff"
+inputBg = "#333130"
+inputBorder = "#5a5653"
+inputFocus = "#a67c52"
+checkboxAccent = "#a67c52"
+checkboxBorder = "#5a5653"
+checkboxBg = "#2a2725"
+checkboxCheckmark = "#ffffff"
+checkboxShadow = "none"
+checkboxHoverShadow = "0 0 0 3px rgba(166, 124, 82, 0.15)"
+checkboxHoverBg = "#3d3a38"
+checkboxFocus = "#a67c52"
+sliderAccent = "#a67c52"
+sliderThumb = "#a67c52"
+sliderTrack = "#333130"
+
+# Badges & Progress
+badgeBg = "#a67c52"
+badgeText = "#ffffff"
+progressBar = "#a67c52"
+progressBg = "#333130"
+
+# Hit rate - Warm tones only
+hitRateHighBg = "#3d3528"
+hitRateHighText = "#e8d4b8"
+hitRateMediumBg = "#35322f"
+hitRateMediumText = "#d4cec6"
+hitRateLowBg = "#3d2f22"
+hitRateLowText = "#f0c9a0"
+hitRateWarningBg = "#3d2a28"
+hitRateWarningText = "#e8b5a6"
+
+# Action buttons - Warm palette
+actionResetBg = "#d4915c"
+actionResetHover = "#b87a4a"
+actionProcessBg = "#c9a67a"
+actionProcessHover = "#a68a60"
+actionDeleteBg = "#b57161"
+actionDeleteHover = "#995d50"
+
+# Icon backgrounds - Browns, tans, charcoals, grays
+iconBgBlue = "#8b7355"
+iconBgGreen = "#a67c52"
+iconBgEmerald = "#b5a48f"
+iconBgPurple = "#7a6b5a"
+iconBgIndigo = "#6b5d4d"
+iconBgOrange = "#c98a50"
+iconBgYellow = "#c9a67a"
+iconBgCyan = "#a8a095"
+iconBgTeal = "#7f8f87"
+iconBgRed = "#a66858"
+
+# Chart colors - Warm earth tones
+chartColor1 = "#a67c52"
+chartColor2 = "#c9a67a"
+chartColor3 = "#d4915c"
+chartColor4 = "#b57161"
+chartColor5 = "#8b7355"
+chartColor6 = "#a8a095"
+chartColor7 = "#7a6b5a"
+chartColor8 = "#c98a50"
+gameColor1 = "#8B7355"
+gameColor2 = "#6B8E6B"
+gameColor3 = "#CD853F"
+gameColor4 = "#B85C4A"
+gameColor5 = "#7B6B8E"
+gameColor6 = "#5F8A8B"
+gameColor7 = "#A0856B"
+gameColor8 = "#6B7F9B"
+gameColor9 = "#8B9B6B"
+gameColor10 = "#B08060"
+gameColor11 = "#7A9A7A"
+gameColor12 = "#C07050"
+gameColor13 = "#6A7A5A"
+gameColor14 = "#D4A070"
+gameColor15 = "#8A7060"
+gameColor16 = "#5A7A90"
+gameColor17 = "#A09080"
+gameColor18 = "#70906A"
+gameColor19 = "#C08A5A"
+gameColor20 = "#8A9A80"
+gameColorOther = "#5A5550"
+chartBorderColor = "#282523"
+chartGridColor = "#454240"
+chartTextColor = "#9a928a"
+chartCacheHitColor = "#c9a67a"
+chartCacheMissColor = "#d4915c"
+
+# Scrollbar
+scrollbarTrack = "#282523"
+scrollbarThumb = "#5a5653"
+scrollbarHover = "#a67c52"
+
+# Access indicators - Warm tones
+publicAccessBg = "rgba(201, 166, 122, 0.15)"
+publicAccessText = "#e8d4b8"
+publicAccessBorder = "rgba(201, 166, 122, 0.3)"
+securedAccessBg = "rgba(212, 145, 92, 0.15)"
+securedAccessText = "#f0c9a0"
+securedAccessBorder = "rgba(212, 145, 92, 0.3)"
+
+# Session colors
+userSessionColor = "#a67c52"
+userSessionBg = "rgba(166, 124, 82, 0.15)"
+guestSessionColor = "#a8a095"
+guestSessionBg = "rgba(168, 160, 149, 0.15)"
+activeSessionColor = "#d4915c"
+activeSessionBg = "rgba(212, 145, 92, 0.15)"
+
+# Drag handle
+dragHandleColor = "#706b65"
+dragHandleHover = "#c9a67a"
+
+# Event colors - Warm earth tones
+eventColor1 = "#a67c52"
+eventColor2 = "#c9a67a"
+eventColor3 = "#d4915c"
+eventColor4 = "#b57161"
+eventColor5 = "#8b7355"
+eventColor6 = "#a8a095"
+eventColor7 = "#c98a50"
+eventColor8 = "#b5a48f"
+
+# Firework/celebration colors - Timber & Stone theme (browns, earth tones)
+fireworkColor1 = "#a67c52"  # Primary firework particle - warm brown
+fireworkColor2 = "#c9a67a"  # Secondary firework particle - tan
+fireworkColor3 = "#d4915c"  # Tertiary firework particle - burnt sienna
+fireworkColor4 = "#c98a50"  # Fourth firework particle - copper
+fireworkColor5 = "#b5a48f"  # Fifth firework particle - sandy brown
+fireworkColor6 = "#ebe5dc"  # Sixth firework particle - cream
+fireworkColor7 = "#b57161"  # Seventh firework particle - terracotta
+fireworkColor8 = "#e8d4b8"  # Eighth firework particle - light tan
+fireworkRocketColor = "#a67c52"  # Main rocket body (matches primaryColor)
+fireworkGlowColor = "#c9a67a"    # Glow effect color - tan
+rocketFlameColor = "#d4915c"     # Rocket exhaust - burnt sienna
+rocketFlameCoreColor = "#f0c9a0" # Hotter inner core - pale caramel
+
+[css]
+content = """
+/* Timber & Stone Theme - Warm Earth Tones */
+
+/* Subtle warm glow on cards */
+.themed-card {
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(166, 124, 82, 0.02) 0%,
+      transparent 50%,
+      rgba(139, 115, 85, 0.02) 100%
+    );
+}
+
+/* Warm scrollbar */
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #5a5653 0%, #454240 100%);
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #a67c52 0%, #8b6844 100%);
+}
+"""

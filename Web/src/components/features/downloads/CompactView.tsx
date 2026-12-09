@@ -1,0 +1,772 @@
+import React, { useEffect, useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { useTranslation } from 'react-i18next';
+import './VirtualizedList.css';
+import { ChevronRight, ExternalLink, HardDrive } from 'lucide-react';
+import { formatBytes, formatPercent } from '@utils/formatters';
+import { DownloadTimestamp } from './DownloadTimestamp';
+import BadgesRow from './BadgesRow';
+import { ClientIpDisplay } from '@components/ui/ClientIpDisplay';
+import { Tooltip } from '@components/ui/Tooltip';
+import { CollapsibleRegion } from '@components/ui/CollapsibleRegion';
+import { ServiceIcon } from '@components/common/ServiceIcon';
+import { GameImage } from '@components/common/GameImage';
+import EvictedBadge from '@components/common/EvictedBadge';
+import LoadingSpinner from '@components/common/LoadingSpinner';
+import { useHoldTimer } from '@hooks/useHoldTimer';
+import { useAvailableGameImages } from '@hooks/useAvailableGameImages';
+import { useImageErrors } from '@hooks/useImageErrors';
+import { bannerImageKey } from '@utils/gameBannerKey';
+import { useGroupPagination } from '@hooks/useGroupPagination';
+import { useDownloadAssociations } from '@contexts/useDownloadAssociations';
+import DownloadBadges from './DownloadBadges';
+import { Pagination } from '@components/ui/Pagination';
+import IpSessionList from './IpSessionList';
+import { useSessionFilters } from './useSessionFilters';
+import SessionFilterBar from './SessionFilterBar';
+import { downloadGameKey, resolveGameDetection } from '@utils/gameDetection';
+import { useIpExpansion } from './useIpExpansion';
+import { cacheHitPercent, toGroup } from './downloadGrouping';
+import type { Download, DownloadGroup, GameDetectionSummary } from '../../../types';
+import { useFlatRows } from '@hooks/useFlatRows';
+import type { HeaderRowKind } from './types';
+
+interface CompactViewSectionLabels {
+  multipleDownloads: string;
+  singleDownloads: string;
+  individual: string;
+  banner: string;
+  downloadList: string;
+}
+
+const getDefaultSectionLabels = (
+  t: (key: string, options?: Record<string, unknown>) => string
+): CompactViewSectionLabels => ({
+  multipleDownloads: t('downloads.tab.compact.sections.multipleDownloads'),
+  singleDownloads: t('downloads.tab.compact.sections.singleDownloads'),
+  individual: t('downloads.tab.compact.sections.individual'),
+  banner: t('downloads.tab.compact.sections.banner'),
+  downloadList: t('downloads.tab.compact.sections.downloadList')
+});
+
+interface CompactViewProps {
+  items: (Download | DownloadGroup)[];
+  /** Changes when the reader picks a different filter, sort, page size or page. Scroll resets on it. */
+  scrollResetKey: string;
+  expandedItem: string | null;
+  membersReadyGroupId: string | null;
+  onItemClick: (id: string) => void;
+  onItemExit: (id: string) => void;
+  sectionLabels?: CompactViewSectionLabels;
+  aestheticMode?: boolean;
+  groupByFrequency?: boolean;
+  showDatasourceLabels?: boolean;
+  hasMultipleDatasources?: boolean;
+  detectionLookup?: Map<number, GameDetectionSummary> | null;
+  detectionByKey?: Map<string, GameDetectionSummary> | null;
+  detectionByService?: Map<
+    string,
+    { service_name: string; cache_files_found: number; total_size_bytes: number }
+  > | null;
+}
+
+interface GroupRowProps {
+  group: DownloadGroup;
+  expandedItem: string | null;
+  membersReady: boolean;
+  onItemClick: (id: string) => void;
+  onItemExit: (id: string) => void;
+  aestheticMode: boolean;
+  imageErrors: Set<string>;
+  handleImageError: (imageKey: string) => void;
+  groupPages: Record<string, number>;
+  setGroupPages: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  startHoldTimer: (callback: () => void) => void;
+  stopHoldTimer: () => void;
+  labels: CompactViewSectionLabels;
+  showDatasourceLabels: boolean;
+  hasMultipleDatasources: boolean;
+  detectionLookup?: Map<number, GameDetectionSummary> | null;
+  detectionByKey?: Map<string, GameDetectionSummary> | null;
+  detectionByService?: Map<
+    string,
+    { service_name: string; cache_files_found: number; total_size_bytes: number }
+  > | null;
+}
+
+const GroupRow: React.FC<GroupRowProps> = ({
+  group,
+  expandedItem,
+  membersReady,
+  onItemClick,
+  onItemExit,
+  aestheticMode,
+  imageErrors,
+  handleImageError,
+  groupPages,
+  setGroupPages,
+  startHoldTimer,
+  stopHoldTimer,
+  showDatasourceLabels,
+  hasMultipleDatasources,
+  detectionLookup,
+  detectionByKey,
+  detectionByService
+}) => {
+  const { t } = useTranslation();
+  const { fetchAssociations, getAssociations, refreshVersion } = useDownloadAssociations();
+  const detailsId = React.useId();
+  const isExpanded = expandedItem === group.id;
+
+  const {
+    filters,
+    updateFilter,
+    resetFilters,
+    filteredDownloads,
+    uniqueIps,
+    totalCount,
+    filteredCount,
+    hasActiveFilters
+  } = useSessionFilters(group.downloads);
+  const {
+    currentPage: safePage,
+    totalPages: totalFilteredPages,
+    ipGroups,
+    handlePageChange,
+    handlePointerHoldStart,
+    handlePointerHoldEnd
+  } = useGroupPagination({
+    filteredDownloads,
+    sessionsPerPage: filters.sessionsPerPage,
+    groupId: group.id,
+    groupPages,
+    setGroupPages,
+    startHoldTimer,
+    stopHoldTimer
+  });
+
+  const { toggleIp, isIpExpanded } = useIpExpansion(group.downloads, membersReady);
+
+  // Fetch associations when group is expanded
+  // refreshVersion triggers re-fetch when cache is invalidated (e.g., DownloadsRefresh or an event date edit)
+  React.useEffect(() => {
+    if (isExpanded) {
+      const downloadIds = group.downloads.map((d) => d.id);
+      fetchAssociations(downloadIds);
+    }
+  }, [isExpanded, group.downloads, fetchAssociations, refreshVersion]);
+
+  const availableImages = useAvailableGameImages();
+  const hitPercent = cacheHitPercent(group.cacheHitBytes, group.totalBytes);
+  const primaryDownload = group.downloads[0];
+  const serviceLower = group.service.toLowerCase();
+  const isEpicService = serviceLower === 'epic' || serviceLower === 'epicgames';
+  const showSteamImage =
+    serviceLower === 'steam' &&
+    availableImages.has('steam', String(primaryDownload?.steamAppId ?? ''));
+  const showEpicImage =
+    isEpicService && availableImages.has('epicgames', primaryDownload?.epicAppId ?? '');
+  const banner = bannerImageKey(
+    group.service,
+    primaryDownload ? downloadGameKey(primaryDownload) : null
+  );
+  const showKeyedImage = banner !== null && availableImages.has(banner.service, banner.key);
+  const showGameImage = showSteamImage || showEpicImage || showKeyedImage;
+  const gameImageAppId = showKeyedImage
+    ? banner.key
+    : showEpicImage
+      ? primaryDownload?.epicAppId
+      : primaryDownload?.steamAppId;
+  const gameImageErrorKey = showKeyedImage
+    ? `${banner.service}-${banner.key}`
+    : showEpicImage
+      ? `epic-${primaryDownload?.epicAppId}`
+      : String(primaryDownload?.steamAppId);
+  const storeLink =
+    showSteamImage && primaryDownload?.steamAppId
+      ? `https://store.steampowered.com/app/${primaryDownload.steamAppId}`
+      : null;
+  const { isEvicted, isPartiallyEvicted } = group;
+  // Show the group name for resolved games and for the Unknown/Other bucket
+  // (whose members have no real game name, so the sentinel service drives it).
+  const showGroupName = serviceLower === 'unknown' || group.hasRealGameName;
+  const detection = resolveGameDetection(
+    primaryDownload?.steamAppId,
+    primaryDownload ? downloadGameKey(primaryDownload) : null,
+    detectionLookup,
+    detectionByKey,
+    group.service,
+    detectionByService
+  );
+  const diskSizeBytes = detection?.total_size_bytes;
+
+  return (
+    <div
+      data-download-group-id={group.id}
+      className={`rounded-lg border ${
+        isExpanded
+          ? 'bg-[var(--theme-bg-secondary)] border-[var(--theme-primary)]'
+          : 'hover:bg-[var(--theme-bg-tertiary)] border-transparent'
+      }${isEvicted ? ' opacity-60' : ''}`}
+    >
+      <button
+        type="button"
+        onClick={() => onItemClick(group.id)}
+        aria-expanded={isExpanded}
+        aria-controls={detailsId}
+        className={`w-full text-left px-3 py-3 focus:outline-none [-webkit-tap-highlight-color:transparent] ${
+          isExpanded ? 'rounded-t-lg' : 'rounded-lg'
+        }`}
+      >
+        {/* Get datasource from primary download */}
+        {(() => {
+          const primaryDatasource = group.downloads[0]?.datasource;
+          const shouldShowDatasource =
+            hasMultipleDatasources && showDatasourceLabels && primaryDatasource;
+
+          return (
+            <>
+              {/* Mobile Layout */}
+              <div className="sm:hidden">
+                <div className="flex items-center gap-2 mb-1">
+                  <ChevronRight
+                    size={14}
+                    className={`flex-shrink-0 text-[var(--theme-text-secondary)] transition-transform duration-200 ${
+                      isExpanded ? 'rotate-90' : ''
+                    }`}
+                  />
+                  <BadgesRow
+                    service={group.service}
+                    datasource={primaryDatasource}
+                    showDatasource={!!shouldShowDatasource}
+                    isEvicted={isEvicted}
+                    isPartiallyEvicted={isPartiallyEvicted}
+                  />
+                  {showGroupName && (
+                    <Tooltip content={group.name} position="top" className="flex-1 min-w-0">
+                      <span className="text-sm font-medium text-[var(--theme-text-primary)] line-clamp-2 sm:line-clamp-none sm:truncate">
+                        {group.name}
+                      </span>
+                    </Tooltip>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-3 pl-6 text-xs">
+                  <div className="min-w-0 text-themed-muted">
+                    {diskSizeBytes ? (
+                      <span className="flex min-w-0 items-center gap-1">
+                        <HardDrive size={10} className="flex-shrink-0" />
+                        <span className="truncate">
+                          {t('dashboard.downloadsPanel.onDisk', {
+                            size: formatBytes(diskSizeBytes)
+                          })}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="truncate">
+                        {t('downloads.tab.compact.counts.clients', {
+                          count: group.clientsSet.size
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    <span className="font-semibold text-[var(--theme-text-primary)] font-mono">
+                      {formatBytes(group.totalBytes)}
+                    </span>
+                    {group.cacheHitBytes > 0 ? (
+                      <span className="cache-hit font-medium font-mono">
+                        {formatPercent(hitPercent)}
+                      </span>
+                    ) : (
+                      <span className="font-medium font-mono text-[var(--theme-error-text)]">
+                        0%
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Desktop Layout */}
+              <div className="hidden sm:flex items-center gap-3">
+                <ChevronRight
+                  size={14}
+                  className={`flex-shrink-0 text-[var(--theme-text-secondary)] transition-transform duration-200 ${
+                    isExpanded ? 'rotate-90' : ''
+                  }`}
+                />
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <BadgesRow
+                    service={group.service}
+                    datasource={primaryDatasource}
+                    showDatasource={!!shouldShowDatasource}
+                    isEvicted={isEvicted}
+                    isPartiallyEvicted={isPartiallyEvicted}
+                  />
+                  {showGroupName && (
+                    <Tooltip content={group.name} position="top" className="block min-w-0">
+                      <span className="text-sm font-medium text-[var(--theme-text-primary)] line-clamp-2 sm:line-clamp-none sm:truncate">
+                        {group.name}
+                      </span>
+                    </Tooltip>
+                  )}
+                  {diskSizeBytes ? (
+                    <span className="text-themed-muted text-xs">
+                      {t('dashboard.downloadsPanel.onDisk', { size: formatBytes(diskSizeBytes) })}
+                    </span>
+                  ) : null}
+                  <span className="text-xs text-themed-muted flex-shrink-0">
+                    {t('downloads.tab.compact.counts.clients', { count: group.clientsSet.size })} ·{' '}
+                    {t('downloads.tab.compact.counts.requests', { count: group.count })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 flex-shrink-0">
+                  <span className="text-sm font-semibold text-[var(--theme-text-primary)] font-mono text-right min-w-[70px]">
+                    {formatBytes(group.totalBytes)}
+                  </span>
+                  {group.cacheHitBytes > 0 ? (
+                    <span className="cache-hit font-medium text-xs font-mono text-right min-w-[45px]">
+                      {formatPercent(hitPercent)}
+                    </span>
+                  ) : (
+                    <span className="font-medium text-xs font-mono text-right min-w-[45px] text-[var(--theme-error-text)]">
+                      0%
+                    </span>
+                  )}
+                </div>
+              </div>
+            </>
+          );
+        })()}
+      </button>
+
+      <CollapsibleRegion
+        open={isExpanded}
+        onExitComplete={() => onItemExit(group.id)}
+        contentClassName="px-3 pb-3 pt-2"
+      >
+        <div
+          id={detailsId}
+          inert={!isExpanded}
+          onClick={(event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation()}
+        >
+          {/* Compact layout: stacked on mobile, side-by-side on desktop */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            {/* Game image */}
+            {showGameImage && gameImageAppId && (
+              <div className="flex-shrink-0">
+                {aestheticMode || imageErrors.has(gameImageErrorKey) ? (
+                  <div className="compact-expanded-banner sm:w-[100px] sm:h-[46px] rounded border flex items-center justify-center bg-[var(--theme-bg-tertiary)] border-[var(--theme-border-secondary)]">
+                    <ServiceIcon service={group.service} size={24} />
+                  </div>
+                ) : (
+                  <GameImage
+                    steamAppId={showKeyedImage || showEpicImage ? undefined : gameImageAppId}
+                    epicAppId={showEpicImage ? primaryDownload.epicAppId! : undefined}
+                    bannerService={showKeyedImage ? banner.service : undefined}
+                    bannerKey={showKeyedImage ? banner.key : undefined}
+                    alt={primaryDownload.gameName || group.name}
+                    className="compact-expanded-banner sm:w-[100px] sm:h-[46px] rounded object-cover border border-[var(--theme-border-secondary)]"
+                    sizes="(max-width: 639px) 100%, 100px"
+                    onError={handleImageError}
+                  />
+                )}
+              </div>
+            )}
+
+            {/* Stats and info */}
+            <div className="flex-1 min-w-0">
+              {/* Compact stats row */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[var(--theme-text-muted)]">
+                    {t('downloads.tab.compact.labels.hit')}
+                  </span>
+                  <span className="font-semibold text-[var(--theme-success-text)]">
+                    {group.cacheHitBytes > 0 ? formatBytes(group.cacheHitBytes) : '-'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[var(--theme-text-muted)]">
+                    {t('downloads.tab.compact.labels.miss')}
+                  </span>
+                  <span className="font-medium text-[var(--theme-text-secondary)]">
+                    {formatBytes(group.cacheMissBytes)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[var(--theme-text-muted)]">
+                    {t('downloads.tab.compact.labels.last')}
+                  </span>
+                  <DownloadTimestamp
+                    dateString={group.lastSeen}
+                    className="text-[var(--theme-text-secondary)]"
+                  />
+                </div>
+                {storeLink && (
+                  <a
+                    href={storeLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(event) => event.stopPropagation()}
+                    className="inline-flex items-center gap-1 text-[var(--theme-primary)] hover:underline transition-colors"
+                  >
+                    <ExternalLink size={10} />
+                    <span>{t('downloads.tab.compact.labels.store')}</span>
+                  </a>
+                )}
+              </div>
+
+              {/* Sessions list */}
+              {!membersReady ? (
+                <div
+                  className="flex items-center justify-center gap-2 py-5 text-sm text-[var(--theme-text-secondary)]"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <LoadingSpinner size="sm" inline />
+                  <span>{t('common.loading')}</span>
+                </div>
+              ) : (
+                (() => {
+                  return (
+                    <div>
+                      {/* Filter bar - only for groups with many sessions */}
+                      {group.downloads.length > 10 && (
+                        <div className="mb-2">
+                          <SessionFilterBar
+                            filters={filters}
+                            updateFilter={updateFilter}
+                            resetFilters={resetFilters}
+                            uniqueIps={uniqueIps}
+                            totalCount={totalCount}
+                            filteredCount={filteredCount}
+                            hasActiveFilters={hasActiveFilters}
+                          />
+                        </div>
+                      )}
+
+                      {/* Sessions header with count and pagination */}
+                      <div className="flex flex-wrap items-center justify-between mb-1.5">
+                        <span className="text-[10px] uppercase tracking-wide font-semibold text-[var(--theme-text-muted)]">
+                          {t('downloads.tab.compact.labels.sessions', { count: group.count })}
+                        </span>
+                        {/* Inline pagination */}
+                        <Pagination
+                          variant="inline"
+                          showCard={false}
+                          currentPage={safePage}
+                          totalPages={totalFilteredPages}
+                          onPageChange={handlePageChange}
+                          holdToRepeat
+                          onPointerHoldStart={handlePointerHoldStart}
+                          onPointerHoldEnd={handlePointerHoldEnd}
+                          onLostPointerCapture={stopHoldTimer}
+                          previousLabel={t('downloads.tab.compact.pagination.previous')}
+                          nextLabel={t('downloads.tab.compact.pagination.next')}
+                        />
+                      </div>
+
+                      {/* Collapsible IP groups */}
+                      <div className="rounded-md border border-[var(--theme-border-secondary)] overflow-hidden flex flex-col gap-2">
+                        {Object.entries(ipGroups).map(([ip, ipDownloads]) => {
+                          const ipTotal = ipDownloads.reduce((s, d) => s + d.totalBytes, 0);
+                          const ipCacheHit = ipDownloads.reduce((s, d) => s + d.cacheHitBytes, 0);
+                          const expanded = isIpExpanded(ip, ipDownloads.length);
+                          const regionId = `${detailsId}-${encodeURIComponent(ip)}`;
+
+                          return (
+                            <div key={ip}>
+                              {/* IP header - clickable to toggle */}
+                              <button
+                                type="button"
+                                onClick={() => toggleIp(ip, ipDownloads.length)}
+                                aria-expanded={expanded}
+                                aria-controls={regionId}
+                                className="w-full text-left text-xs px-2.5 py-1.5 flex items-center justify-between bg-[var(--theme-bg-tertiary)]"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <ChevronRight
+                                    size={10}
+                                    className={`flex-shrink-0 text-[var(--theme-text-muted)] transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`}
+                                  />
+                                  <ClientIpDisplay
+                                    clientIp={ip}
+                                    className="font-mono text-[var(--theme-text-primary)] text-[11px]"
+                                  />
+                                  <span className="text-[var(--theme-text-muted)] text-[11px]">
+                                    {t('downloads.tab.compact.labels.sessions', {
+                                      count: ipDownloads.length
+                                    })}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-3 text-[11px]">
+                                  <span className="font-medium text-[var(--theme-text-primary)] font-mono">
+                                    {formatBytes(ipTotal)}
+                                  </span>
+                                  {ipCacheHit > 0 && (
+                                    <span className="font-medium text-[var(--theme-success-text)] font-mono">
+                                      {formatPercent((ipCacheHit / ipTotal) * 100)}
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+
+                              {/* Session rows - only when expanded */}
+                              <CollapsibleRegion open={expanded}>
+                                <div id={regionId} inert={!expanded}>
+                                  <IpSessionList
+                                    ip={ip}
+                                    items={ipDownloads}
+                                    itemsPerPage={filters.itemsPerSession}
+                                    className="flex flex-col gap-2"
+                                    renderItem={(download) => {
+                                      const totalBytes = download.totalBytes;
+                                      const cachePercent = cacheHitPercent(
+                                        download.cacheHitBytes,
+                                        totalBytes
+                                      );
+                                      const associations = getAssociations(download.id);
+
+                                      return (
+                                        <div
+                                          key={download.id}
+                                          className={`text-xs px-2.5 py-2 hover:bg-[var(--theme-bg-tertiary)] transition-colors${download.isEvicted ? ' opacity-60' : ''}`}
+                                        >
+                                          {/* Mobile: Stacked layout */}
+                                          <div className="sm:hidden">
+                                            <div className="flex items-center justify-between">
+                                              <ClientIpDisplay
+                                                clientIp={download.clientIp}
+                                                className="font-mono text-[var(--theme-text-primary)] text-[11px]"
+                                              />
+                                              <div className="flex items-center gap-2">
+                                                <span className="font-semibold text-[var(--theme-text-primary)] font-mono">
+                                                  {formatBytes(totalBytes)}
+                                                </span>
+                                                {download.cacheHitBytes > 0 ? (
+                                                  <span className="font-semibold font-mono text-[var(--theme-success-text)]">
+                                                    {formatPercent(cachePercent)}
+                                                  </span>
+                                                ) : (
+                                                  <span className="font-medium font-mono text-[var(--theme-text-muted)]">
+                                                    -
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </div>
+                                            <div className="flex items-center justify-between mt-1">
+                                              <DownloadTimestamp
+                                                dateString={download.startTimeUtc}
+                                                className="text-[var(--theme-text-muted)]"
+                                              />
+                                              <div className="flex items-center gap-1">
+                                                {download.isEvicted && <EvictedBadge />}
+                                                {associations.events.length > 0 && (
+                                                  <DownloadBadges
+                                                    events={associations.events}
+                                                    maxVisible={2}
+                                                    size="sm"
+                                                  />
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+
+                                          {/* Desktop: Single row */}
+                                          <div className="hidden sm:flex items-center justify-between">
+                                            <div className="flex items-center gap-3">
+                                              <ClientIpDisplay
+                                                clientIp={download.clientIp}
+                                                className="font-mono text-[var(--theme-text-primary)] text-[11px]"
+                                              />
+                                              <DownloadTimestamp
+                                                dateString={download.startTimeUtc}
+                                                className="text-[var(--theme-text-muted)]"
+                                              />
+                                              {download.isEvicted && <EvictedBadge />}
+                                              {associations.events.length > 0 && (
+                                                <DownloadBadges
+                                                  events={associations.events}
+                                                  maxVisible={3}
+                                                  size="sm"
+                                                />
+                                              )}
+                                            </div>
+                                            <div className="flex items-center gap-4">
+                                              <span className="font-semibold text-[var(--theme-text-primary)] font-mono text-right min-w-[60px]">
+                                                {formatBytes(totalBytes)}
+                                              </span>
+                                              {download.cacheHitBytes > 0 ? (
+                                                <span className="font-semibold font-mono text-right min-w-[36px] text-[var(--theme-success-text)]">
+                                                  {formatPercent(cachePercent)}
+                                                </span>
+                                              ) : (
+                                                <span className="font-medium font-mono text-right min-w-[36px] text-[var(--theme-text-muted)]">
+                                                  -
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    }}
+                                  />
+                                </div>
+                              </CollapsibleRegion>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
+            </div>
+          </div>
+        </div>
+      </CollapsibleRegion>
+    </div>
+  );
+};
+
+const CompactView = React.memo(function CompactView({
+  items,
+  scrollResetKey,
+  expandedItem,
+  membersReadyGroupId,
+  onItemClick,
+  onItemExit,
+  sectionLabels,
+  aestheticMode = false,
+  groupByFrequency = true,
+  showDatasourceLabels = true,
+  hasMultipleDatasources = false,
+  detectionLookup = null,
+  detectionByKey = null,
+  detectionByService = null
+}: CompactViewProps) {
+  const { t } = useTranslation();
+  const labels = { ...getDefaultSectionLabels(t), ...sectionLabels };
+  const { imageErrors, handleImageError } = useImageErrors();
+  const [groupPages, setGroupPages] = React.useState<Record<string, number>>({});
+  const { startHoldTimer, stopHoldTimer } = useHoldTimer();
+
+  const renderGroupRow = (group: DownloadGroup) => (
+    <GroupRow
+      group={group}
+      expandedItem={expandedItem}
+      membersReady={membersReadyGroupId === group.id}
+      onItemClick={onItemClick}
+      onItemExit={onItemExit}
+      aestheticMode={aestheticMode}
+      imageErrors={imageErrors}
+      handleImageError={handleImageError}
+      groupPages={groupPages}
+      setGroupPages={setGroupPages}
+      startHoldTimer={startHoldTimer}
+      stopHoldTimer={stopHoldTimer}
+      labels={labels}
+      showDatasourceLabels={showDatasourceLabels}
+      hasMultipleDatasources={hasMultipleDatasources}
+      detectionLookup={detectionLookup}
+      detectionByKey={detectionByKey}
+      detectionByService={detectionByService}
+    />
+  );
+
+  // Virtualization threshold: >200 rows. Section headers from `groupByFrequency`
+  // are flattened into the same typed row array so the virtualizer can index
+  // over them uniformly. Compact rows have roughly constant height (~48px);
+  // variance from row expansion / header size is absorbed by `measureElement`.
+  const VIRTUALIZATION_THRESHOLD = 200;
+
+  const flatRows = useFlatRows({ items, groupByFrequency });
+
+  const shouldVirtualize = flatRows.length > VIRTUALIZATION_THRESHOLD;
+  const virtualParentRef = useRef<HTMLDivElement | null>(null);
+  const rowVirtualizer = useVirtualizer({
+    count: shouldVirtualize ? flatRows.length : 0,
+    getScrollElement: () => virtualParentRef.current,
+    estimateSize: (index) => (flatRows[index]?.kind === 'header' ? 36 : 48),
+    overscan: 5,
+    measureElement: (el) => el?.getBoundingClientRect().height ?? 48
+  });
+
+  // Reset virtualized scroll to top when the reader changes what they are looking at, preventing a
+  // stale offset. Deliberately keyed on their choice rather than on the rows that came back: the
+  // rows are rebuilt by every background refetch and by opening a group, and while a download runs
+  // the server reorders them, which used to send the reader back to the top mid-read.
+  useEffect(() => {
+    if (virtualParentRef.current) {
+      virtualParentRef.current.scrollTop = 0;
+    }
+  }, [scrollResetKey]);
+
+  const renderSectionHeader = (variant: HeaderRowKind): React.ReactNode => {
+    const text =
+      variant === 'multiple'
+        ? labels.multipleDownloads
+        : variant === 'single'
+          ? labels.singleDownloads
+          : labels.individual;
+    return (
+      <div className="px-3 py-1.5 mt-2 mb-1">
+        <div className="caps-label">{text}</div>
+      </div>
+    );
+  };
+
+  if (shouldVirtualize) {
+    const virtualItems = rowVirtualizer.getVirtualItems();
+    return (
+      <div className="space-y-1">
+        <div className="px-3 py-2 text-sm font-semibold text-themed-primary">
+          {t('downloads.tab.compact.sections.overview')}
+        </div>
+        <div ref={virtualParentRef} className="virtual-list-parent virtual-list-parent-compact">
+          <div
+            className="virtual-list-inner"
+            style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
+          >
+            {virtualItems.map((virtualRow) => {
+              const row = flatRows[virtualRow.index];
+              if (!row) return null;
+              return (
+                <div
+                  key={row.id}
+                  data-index={virtualRow.index}
+                  ref={rowVirtualizer.measureElement}
+                  className="virtual-row"
+                  style={{ transform: `translateY(${virtualRow.start}px)` }}
+                >
+                  {row.kind === 'header'
+                    ? renderSectionHeader(row.variant)
+                    : renderGroupRow(toGroup(row.item))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      <div className="px-3 py-2 text-sm font-semibold text-themed-primary">
+        {t('downloads.tab.compact.sections.overview')}
+      </div>
+      <div>
+        {flatRows.map((row) => (
+          <React.Fragment key={row.id}>
+            {row.kind === 'header'
+              ? renderSectionHeader(row.variant)
+              : renderGroupRow(toGroup(row.item))}
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+});
+
+export default CompactView;

@@ -1,0 +1,233 @@
+[meta]
+name = "Sage & Wood"
+id = "sage-wood"
+description = "Earthy sage green with warm wood browns on charcoal"
+author = "Nature"
+version = "2.4.6"
+isDark = true
+sharpCorners = false
+
+[colors]
+primaryColor = "#8AA968"
+secondaryColor = "#8b6f47"
+accentColor = "#9cb88a"
+bgPrimary = "#2b2b2b"
+bgSecondary = "#424242"
+bgTertiary = "#404040"
+bgHover = "#4a4a4a"
+bgElevated = "#333333"
+bgSurface = "#3a3a3a"
+bgSurfaceHover = "#4d4d4d"
+bgSurfaceActive = "#4a4a4a"
+bgOverlay = "rgba(0,0,0,0.6)"
+textPrimary = "#e8e3db"
+textSecondary = "#c4beb4"
+textMuted = "#9a9590"
+textAccent = "#a8c090"
+textPlaceholder = "#858078"
+borderPrimary = "#454545"
+borderSecondary = "#505050"
+borderFocus = "#8AA968"
+borderElevated = "#4d4d4d"
+borderHover = "#5a5a5a"
+borderWell = "#4a4a4a"
+navBg = "#323232"
+navBorder = "#454545"
+navTabActive = "#8AA968"
+navTabInactive = "#9a9590"
+navTabHover = "#c4beb4"
+navTabActiveBorder = "#8AA968"
+floatingIconColor = "#8AA968"
+navMobileMenuBg = "#323232"
+navMobileItemHover = "#404040"
+success = "#7a9960"
+successBg = "#3a4a34"
+successText = "#a8c090"
+warning = "#d4a574"
+warningBg = "#4a3f2f"
+warningText = "#daa055"
+error = "#c07860"
+errorBg = "#4a3532"
+errorText = "#cf6b5b"
+info = "#7a9a9f"
+infoBg = "#364045"
+infoText = "#b8d4d8"
+waiting = "#9c8aa5"
+waitingBg = "#3e3844"
+waitingText = "#c9bcd4"
+steamColor = "#53828f"  # Petrol slate-teal
+epicColor = "#bab09b"  # Pale birch driftwood
+originColor = "#ffcd9a"  # Pale amber clay
+blizzardColor = "#7d95ac"  # Dusty steel-blue
+wsusColor = "#7ba58e"  # Soft sage-teal
+riotColor = "#72331d"  # Dark russet clay
+xboxColor = "#4f8452"  # Spruce green
+ubisoftColor = "#7b6f5f"  # Smoked taupe
+arenanetColor = "#93a344"  # Mossy olive-chartreuse
+bsgColor = "#918457"  # Military khaki
+cityofheroesColor = "#8fb2bf"  # Weathered sky blue
+codColor = "#92552b"  # Burnt sienna rust
+daybreakColor = "#d19a95"  # Dusty rose
+frontierColor = "#bd9d58"  # Harvest gold
+neverwinterColor = "#7d6386"  # Dusky plum-mauve
+nexusmodsColor = "#a97a3b"  # Burnt amber
+nintendoColor = "#a04a4d"  # Muted brick red
+pathofexileColor = "#8a7530"  # Antique bronze-gold
+renegadexColor = "#76838c"  # Slate gray-blue
+sonyColor = "#4a6580"  # Deep slate blue
+squareColor = "#7d4741"  # Oxblood red-brown
+tesoColor = "#845267"  # Weathered wine
+testColor = "#8c9478"  # Lichen gray-green
+warframeColor = "#3f7f72"  # Deep pine-teal
+wargamingColor = "#665a48"  # Dark walnut
+cardBg = "#353535"
+cardBorder = "#454545"
+cardOutline = "#8AA968"
+buttonBg = "#8AA968"
+buttonHover = "#7a9960"
+buttonText = "#ffffff"
+inputBg = "#404040"
+inputBorder = "#505050"
+inputFocus = "#8AA968"
+checkboxAccent = "#8AA968"
+checkboxBorder = "#505050"
+checkboxBg = "#424242"
+checkboxCheckmark = "#ffffff"
+checkboxShadow = "none"
+checkboxHoverShadow = "0 0 0 3px rgba(138, 169, 104, 0.15)"
+checkboxHoverBg = "#4a4a4a"
+checkboxFocus = "#8AA968"
+sliderAccent = "#8AA968"
+sliderThumb = "#8AA968"
+sliderTrack = "#404040"
+badgeBg = "#8AA968"
+badgeText = "#ffffff"
+progressBar = "#8AA968"
+progressBg = "#404040"
+hitRateHighBg = "#3a4a34"
+hitRateHighText = "#a8c090"
+hitRateMediumBg = "#4a3f2f"
+hitRateMediumText = "#daa055"
+hitRateLowBg = "#4a3532"
+hitRateLowText = "#cf6b5b"
+hitRateWarningBg = "#4a3532"
+hitRateWarningText = "#cf6b5b"
+actionResetBg = "#d4a574"
+actionResetHover = "#b8935f"
+actionProcessBg = "#7a9960"
+actionProcessHover = "#6a8950"
+actionDeleteBg = "#c07860"
+actionDeleteHover = "#a66550"
+iconBgBlue = "#7a9a7f"
+iconBgGreen = "#7a9960"
+iconBgEmerald = "#8AA968"
+iconBgPurple = "#8b7355"
+iconBgIndigo = "#708062"
+iconBgOrange = "#a68b5b"
+iconBgYellow = "#9b8b6a"
+iconBgCyan = "#8fa67f"
+iconBgTeal = "#6f9f8f"
+iconBgRed = "#8b6f47"
+chartColor1 = "#8AA968"
+chartColor2 = "#7a9960"
+chartColor3 = "#d4a574"
+chartColor4 = "#c07860"
+chartColor5 = "#8b6f47"
+chartColor6 = "#7a9a9f"
+chartColor7 = "#9b8b7a"
+chartColor8 = "#8fa4c4"
+chartBorderColor = "#353535"
+chartGridColor = "#454545"
+chartTextColor = "#9a9590"
+chartCacheHitColor = "#7a9960"
+chartCacheMissColor = "#d4a574"
+scrollbarTrack = "#353535"
+scrollbarThumb = "#7a9960"
+scrollbarHover = "#8AA968"
+publicAccessBg = "rgba(138, 169, 104, 0.2)"
+publicAccessText = "#a8c090"
+publicAccessBorder = "rgba(138, 169, 104, 0.3)"
+securedAccessBg = "rgba(212, 165, 116, 0.2)"
+securedAccessText = "#e8d4b8"
+securedAccessBorder = "rgba(212, 165, 116, 0.3)"
+userSessionColor = "#8AA968"
+userSessionBg = "rgba(138, 169, 104, 0.15)"
+guestSessionColor = "#7a9a9f"
+guestSessionBg = "rgba(122, 154, 159, 0.15)"
+activeSessionColor = "#d4a574"
+activeSessionBg = "rgba(212, 165, 116, 0.15)"
+dragHandleColor = "#808080"
+dragHandleHover = "#a8c090"
+
+# Event colors — one hue each so overlay lines stay distinct (not two sages)
+eventColor1 = "#8AA968"
+eventColor2 = "#c07860"
+eventColor3 = "#d4a574"
+eventColor4 = "#8fa4c4"
+eventColor5 = "#8b6f47"
+eventColor6 = "#7a9a9f"
+eventColor7 = "#aca24f"
+eventColor8 = "#845267"
+
+# Game chart colors — same spread as events, then further earthy hues
+gameColor1 = "#8AA968"
+gameColor2 = "#c07860"
+gameColor3 = "#d4a574"
+gameColor4 = "#8fa4c4"
+gameColor5 = "#8b6f47"
+gameColor6 = "#7a9a9f"
+gameColor7 = "#bd9d58"
+gameColor8 = "#845267"
+gameColor9 = "#b8956a"
+gameColor10 = "#6a8fb0"
+gameColor11 = "#a56b5c"
+gameColor12 = "#c9a67a"
+gameColor13 = "#5e8a72"
+gameColor14 = "#d4b894"
+gameColor15 = "#7d6386"
+gameColor16 = "#a97a3b"
+gameColor17 = "#4a6580"
+gameColor18 = "#92552b"
+gameColor19 = "#93a344"
+gameColor20 = "#9ab4a0"
+gameColorOther = "#6b6560"
+
+# Firework/celebration colors - Sage & Wood theme (sage greens, wood browns)
+fireworkColor1 = "#8AA968"  # Primary firework particle - sage green
+fireworkColor2 = "#7a9960"  # Secondary firework particle - forest green
+fireworkColor3 = "#8b6f47"  # Tertiary firework particle - wood brown
+fireworkColor4 = "#a8c090"  # Fourth firework particle - light sage
+fireworkColor5 = "#9b8b7a"  # Fifth firework particle - driftwood
+fireworkColor6 = "#d4a574"  # Sixth firework particle - amber wood
+fireworkColor7 = "#7a9a9f"  # Seventh firework particle - sage blue
+fireworkColor8 = "#e8e3db"  # Eighth firework particle - cream
+fireworkRocketColor = "#8AA968"  # Main rocket body (matches primaryColor)
+fireworkGlowColor = "#a8c090"    # Glow effect color - light sage
+rocketFlameColor = "#d4a574"     # Rocket exhaust - amber wood
+rocketFlameCoreColor = "#e8c87e" # Hotter inner core - harvest gold
+
+[css]
+content = """
+/* Sage & Wood Theme - Natural Aesthetics */
+
+/* Subtle wood grain texture on cards */
+.themed-card {
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(139, 111, 71, 0.03) 0%,
+      transparent 50%,
+      rgba(139, 111, 71, 0.03) 100%
+    );
+}
+
+/* Natural scrollbar */
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--theme-primary), var(--theme-scrollbar-thumb));
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, var(--theme-accent), var(--theme-scrollbar-hover));
+}
+"""

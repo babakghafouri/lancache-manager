@@ -1,0 +1,317 @@
+/* ==============================================
+ * MANAGEMENT - Tab navigation, Sections, Grid layouts
+ * ============================================== */
+
+/* ===== MANAGEMENT TAB STYLES ===== */
+
+/* Set on a section switch to the height the page's scroll needs, so a shorter section leaves room
+   below it instead of moving the header and nav. */
+.management-tab-container {
+  min-height: var(--management-tab-held-height, 0px);
+}
+
+/* Management Navigation Container */
+.management-nav-container {
+  position: relative;
+}
+
+/* Tab styling - segmented control appearance */
+.management-nav-tab {
+  position: relative;
+  overflow: hidden;
+  /* Base (inactive) colors */
+  background-color: transparent;
+  color: var(--theme-nav-tab-inactive);
+  border-color: var(--theme-border-primary);
+  /* Named transition — never transition: all */
+  transition:
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+
+/* Hover — only when not active and not disabled */
+@media (hover: hover) {
+  .management-nav-tab:not([aria-selected='true']):not(:disabled):hover {
+    background-color: var(--theme-bg-surface-hover);
+    color: var(--theme-nav-tab-hover);
+  }
+}
+
+/* Active / selected tab */
+.management-nav-tab[aria-selected='true'] {
+  background-color: var(--theme-bg-primary);
+  color: var(--theme-nav-tab-active);
+}
+
+/* Icon inherits the button text color automatically; boost it for active */
+.management-nav-tab[aria-selected='true'] .nav-tab-icon {
+  color: var(--theme-nav-tab-active);
+}
+
+/* Outline comes from the shared .focus-ring--inset primitive; keep the stacking
+   bump so the focused tab paints above adjacent tab borders. */
+.management-nav-tab:focus-visible {
+  z-index: 1;
+}
+
+/* Mobile variant - sized for ≥44px touch targets */
+.management-nav-tab--mobile {
+  min-height: 44px;
+  /* Mobile active: primary filled pill */
+  background-color: transparent;
+  color: var(--theme-nav-tab-inactive);
+}
+
+.management-nav-tab--mobile[aria-selected='true'] {
+  background-color: var(--theme-primary);
+  color: var(--theme-button-text);
+}
+
+.management-nav-tab--mobile[aria-selected='true'] .nav-tab-icon {
+  color: var(--theme-button-text);
+}
+
+@media (hover: hover) {
+  .management-nav-tab--mobile:not([aria-selected='true']):not(:disabled):hover {
+    background-color: var(--theme-bg-surface-hover);
+    color: var(--theme-nav-tab-hover);
+  }
+}
+
+.management-section {
+  overflow-x: clip;
+}
+
+/* Allow overflow when highlight glow is active so box-shadow is not clipped */
+@supports selector(:has(div)) {
+  .management-section:has(.glow-pulse),
+  .management-section:has(.glow-pulse-subtle) {
+    overflow: visible;
+  }
+}
+
+/* Subsection headers with accent bar */
+.management-section h3 {
+  letter-spacing: 0.05em;
+}
+
+/* Card transitions within management sections. Higher specificity than the base .themed-card
+   rule (and than Tailwind's own `transition` utility some cards also carry), so this list has to
+   carry every property those cards animate - otherwise it silently strips
+   border-color/background-color/color transitions from any card that relies on the wider Tailwind
+   utility for a state change (e.g. ThemeCard's active/preview border). A card opens nothing on
+   click, so it does not move on hover. */
+.management-section .themed-card {
+  transition:
+    box-shadow 0.15s ease-out,
+    border-color 0.15s ease-out,
+    background-color 0.15s ease-out,
+    color 0.15s ease-out;
+}
+
+/* Grid layouts for integrations */
+.management-section .grid {
+  gap: 1rem;
+}
+
+@media (min-width: 1280px) {
+  .management-section .grid.grid-cols-1.xl\:grid-cols-2 {
+    gap: 1.5rem;
+  }
+}
+
+/* Combined integration card - strip inner card styling so sub-components merge into one card.
+   Use :not(.ed-trigger) to avoid stripping dropdown trigger button styling. */
+
+/* Vertical divider between left/right sections on large screens */
+
+/* Stack on small screens, hide divider */
+
+/* ===== EPIC GAME MAPPINGS - Source discovery badges ===== */
+
+/* Fixed-width slot so the source column reads as one rail; box, type and color
+   come from the Badge component. cursor: help marks the tooltip. */
+.epic-source-badge {
+  min-width: 6.5rem;
+  justify-content: center;
+  cursor: help;
+}
+
+/* Label on every top-level group heading across the Management tabs. Base type comes from
+   .caps-label; the compound overrides the three declarations that differ at this rank, the
+   secondary text color among them, so a group heading reads the same on every tab.
+   Spacing below stays on the heading row, which also carries the accent stripe. */
+.caps-label.management-group-label {
+  font-size: var(--font-size-md);
+  letter-spacing: 0.08em;
+  color: var(--theme-text-secondary);
+}
+
+/* Subsection inside a merged integration card (e.g. Web API inside the Steam card). The section
+   gap and its own heading set it apart, never a line (visual rule 31). */
+.integration-subsection {
+  margin-top: 2rem;
+}
+
+/* Library section embedded in the merged Epic Games card, set apart like .integration-subsection */
+.epic-library-section {
+  margin-top: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Mobile layout: reduce horizontal padding and section gaps on small phones */
+@media (max-width: 639.98px) {
+  .management-section .themed-card {
+    padding: 0.75rem;
+  }
+
+  .management-section .space-y-6 > * + * {
+    margin-top: 1rem;
+  }
+
+  .management-section .space-y-4 > * + * {
+    margin-top: 0.75rem;
+  }
+}
+
+/* Tab-strip scrollbar styling - thin and subtle. Applies at every width: the
+   desktop nav row also overflows horizontally at in-between viewport sizes
+   instead of clipping its last tabs. */
+.management-nav-container .custom-scrollbar::-webkit-scrollbar {
+  height: 4px;
+}
+
+.management-nav-container .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--theme-border-secondary);
+  border-radius: var(--theme-border-radius-sm);
+}
+
+/* ===== THEME SLIDER ===== */
+
+/* Surface (bg/border/radius) comes from the shared .well-surface; only the internal
+   rhythm lives here. */
+.theme-slider {
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.theme-slider-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The current stop's name is a readout, not a control - no fill, no hover, no pointer. */
+.theme-slider-value {
+  margin-left: auto;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+}
+
+/* None of the built-in themes is applied, so the readout is a placeholder rather than a name.
+   Muted weight and color say "nothing selected" without borrowing the disabled treatment - the
+   control still works. */
+.theme-slider-value.theme-slider-value-none {
+  font-weight: 500;
+  color: var(--theme-text-muted);
+}
+
+.theme-slider-swatches {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.theme-slider-swatch {
+  flex: 1;
+  height: 1.5rem;
+  border: 1px solid var(--theme-border-secondary);
+  border-radius: var(--theme-border-radius-inner);
+  background: var(--swatch-color);
+}
+
+/* Compounds the element selector so the taller pointer target beats the shared
+   input[type='range'] height in forms.css regardless of bundle order. The 6px track and
+   18px thumb still come from forms.css - nothing about them is redefined here.
+
+   The radius is what the focus outline follows. A range input has no radius of its own, so
+   the shared .focus-ring drew a hard square around the 44px pointer target - a stray box
+   rather than a ring belonging to this control. The theme's own radius makes it read as
+   deliberate and keeps it in step with every other surface. It sits far outside the 6px
+   track band, so the progress fill is untouched. */
+.theme-slider input[type='range'].theme-slider-input {
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  border-radius: var(--theme-border-radius);
+}
+
+.theme-slider input[type='range'].theme-slider-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.theme-slider-stops {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Equal columns, so a middle stop's label centers on the notch it belongs to. Sizing each label
+   to its own text instead would push the middle one off its notch whenever the outer two names
+   differ in length.
+
+   flex: 1 sets the basis to zero but leaves min-width at auto, so a column still refuses to
+   shrink under its longest word. One theme name wider than its share of a phone-width row
+   therefore pushed the whole row past the card, and the container's overflow clip cut the last
+   label off. Zero min-width lets the columns stay equal and wrap the name instead; break-word
+   catches the single name too long to wrap at a space. */
+.theme-slider-stop {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+  text-align: center;
+  /* Named transition - never transition: all */
+  transition: color 0.15s ease-out;
+}
+
+/* The end stops sit under the track ends rather than under their column centers. */
+.theme-slider-stop:first-child {
+  text-align: left;
+}
+
+.theme-slider-stop:last-child {
+  text-align: right;
+}
+
+/* Weight carries the current stop as well as color, so it reads without color vision. */
+.theme-slider-stop.theme-slider-stop-current {
+  color: var(--theme-text-primary);
+  font-weight: 600;
+}
+
+.theme-slider-hint {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+}
+
+/* The rotated API key, on the one screen that ever shows it. Compounds .well-surface for the
+   recessed panel and changes only what a secret meant to be read off the screen needs: `code` is
+   inline by default, so block is what gives it the padded box, and a key has no spaces to break at,
+   so a narrow dialog would otherwise push it straight out of that box. A single click selects the
+   whole key, because copying it by hand is the fallback when the clipboard is refused. */
+.rotated-api-key {
+  display: block;
+  padding: 0.75rem;
+  color: var(--theme-text-primary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-md);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

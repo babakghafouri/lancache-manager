@@ -1,0 +1,246 @@
+[meta]
+name = "Accessible - Deuteranopia"
+id = "accessible-deuteranopia"
+description = "Deuteranopia-accessible theme with neutral dark backgrounds and vibrant orange-blue contrast"
+author = "System"
+version = "2.3.5"
+isDark = true
+sharpCorners = false
+basedOn = "dark-default"
+
+[colors]
+# Core colors - Vivid orange primary, cobalt blue secondary, rose accent
+primaryColor = "#ea580c"        # Vivid orange
+secondaryColor = "#1d4ed8"      # Cobalt blue
+accentColor = "#e11d48"         # Rose pink
+
+# Backgrounds - Neutral dark gray (VSCode-inspired)
+bgPrimary = "#1e1e1e"           # VSCode dark background
+bgSecondary = "#252526"         # VSCode sidebar
+bgTertiary = "#2d2d2d"          # Slightly lighter gray
+bgHover = "#3c3c3c"             # Hover state gray
+bgElevated = "#222223"          # Slightly lighter than bgPrimary
+bgSurface = "#2a2a2b"           # Surface within elevated panels
+bgSurfaceHover = "#3a3a3b"      # Hover on surface elements
+bgSurfaceActive = "#3a3a3b"     # Active/pressed surface elements
+bgOverlay = "rgba(0,0,0,0.6)"   # Backdrop overlay
+
+# Text - Clean neutral tones
+textPrimary = "#e0e0e0"         # Light gray
+textSecondary = "#b0b0b0"       # Medium gray
+textMuted = "#808080"           # Muted gray
+textAccent = "#fb923c"          # Light orange accent
+textPlaceholder = "#5a5a5a"     # Placeholder gray
+
+# Borders - Neutral gray
+borderPrimary = "#333333"       # Dark border
+borderSecondary = "#444444"     # Medium border
+borderFocus = "#ea580c"         # Orange focus ring
+borderElevated = "#3a3a3a"      # Borders within elevated panels
+borderHover = "#505050"         # Border hover state
+borderWell = "#373737"          # Recessed well edge
+
+# Navigation - Neutral dark tones
+navBg = "#1b1b1b"               # Dark navigation background
+navBorder = "#333333"           # Nav border
+navTabActive = "#ea580c"        # Active tab orange
+navTabInactive = "#808080"      # Muted inactive tabs
+navTabHover = "#e0e0e0"         # Light gray hover
+navTabActiveBorder = "#ea580c"  # Active tab border orange
+floatingIconColor = "#ea580c"   # Header icon matches primary
+navMobileMenuBg = "#1b1b1b"    # Mobile menu background
+navMobileItemHover = "#2d2d2d"  # Mobile item hover
+
+# Status colors - Blue success, amber warning, rose error, sky info
+success = "#1d4ed8"             # Cobalt blue (replaces green for deuteranopia)
+successBg = "#0f1a3d"           # Dark blue background
+successText = "#93b4f4"         # Light blue text
+warning = "#d97706"             # Dark amber
+warningBg = "#302000"           # Dark amber background
+warningText = "#fbbf24"         # Golden yellow text
+error = "#e11d48"               # Rose-red
+errorBg = "#3d0f1e"             # Dark rose background
+errorText = "#fda4af"           # Light pink text
+info = "#0ea5e9"                # Sky blue
+infoBg = "#0a2535"              # Dark sky background
+infoText = "#7dd3fc"            # Light sky text
+waiting = "#c4b5fd"               # Pale lavender - luminance-separated from the saturated blues (deuteranopia-safe via lightness, not hue)
+waitingBg = "#27203f"             # Dark violet-slate background
+waitingText = "#ddd6fe"           # Very light lavender text
+
+# Service colors - calm 25-color set, deuteranopia-safe (blue/violet/pink/warm ladders separated by lightness, verified with CVD simulation)
+steamColor = "#4c80dc"          # Steel cobalt
+epicColor = "#de8ab1"           # Soft raspberry pink
+originColor = "#d2834a"         # Soft orange
+blizzardColor = "#5bacea"       # Sky blue
+wsusColor = "#9c82c4"           # Dusty violet
+riotColor = "#7a5010"           # Deep bronze amber
+xboxColor = "#dbae3f"           # Muted gold
+ubisoftColor = "#f0b3ce"        # Light orchid pink
+
+# Additional service colors - 17 more cache services on the same deuteranopia-safe lightness ladders
+arenanetColor = "#757e42"       # Muted olive
+bsgColor = "#3b8c8c"            # Sea teal
+cityofheroesColor = "#bce2f7"   # Pale sky
+codColor = "#8f3f2b"            # Brick red
+daybreakColor = "#f5d8e4"       # Petal pink
+frontierColor = "#c4a379"       # Soft sand
+neverwinterColor = "#7c57ad"    # Deep violet
+nexusmodsColor = "#ca6c92"      # Rose magenta
+nintendoColor = "#e9d678"       # Soft banana yellow
+pathofexileColor = "#8c3f70"    # Dark plum
+renegadexColor = "#8c9db2"      # Cool slate
+sonyColor = "#38508e"           # Muted navy
+squareColor = "#b0536f"         # Dusty rose
+tesoColor = "#b4a2df"           # Light lavender
+testColor = "#66614f"           # Warm gray (neutral)
+warframeColor = "#74d6ec"       # Light cyan
+wargamingColor = "#a18a6b"      # Warm taupe
+
+# Components - Neutral gray cards with orange accents
+cardBg = "#252526"              # Card background
+cardBorder = "#333333"          # Card border
+cardOutline = "#ea580c"         # Orange card outline
+buttonBg = "#ea580c"            # Orange button
+buttonHover = "#c2410c"         # Darker orange hover
+buttonText = "#ffffff"          # White button text
+inputBg = "#2d2d2d"             # Input background
+inputBorder = "#444444"         # Input border
+inputFocus = "#ea580c"          # Orange input focus
+checkboxAccent = "#ea580c"      # Orange checkbox
+checkboxBorder = "#444444"      # Checkbox border
+checkboxBg = "#252526"          # Checkbox background
+checkboxCheckmark = "#ffffff"   # White checkmark
+checkboxShadow = "none"
+checkboxHoverShadow = "0 0 0 3px rgba(234, 88, 12, 0.15)"
+checkboxHoverBg = "#2d2d2d"     # Hover background
+checkboxFocus = "#ea580c"       # Orange focus
+sliderAccent = "#ea580c"        # Orange slider
+sliderThumb = "#ea580c"         # Orange thumb
+sliderTrack = "#2d2d2d"         # Track
+progressBg = "#2d2d2d"          # Progress background
+badgeBg = "#ea580c"             # Orange badge
+badgeText = "#ffffff"           # White badge text
+progressBar = "#ea580c"         # Orange progress bar
+
+# Hit rate - Blue/Amber/Rose scale (clearly distinct, no green)
+hitRateHighBg = "#0f1a3d"       # Dark blue background
+hitRateHighText = "#93b4f4"     # Light blue text
+hitRateMediumBg = "#302000"     # Dark amber background
+hitRateMediumText = "#fbbf24"   # Golden yellow text
+hitRateLowBg = "#3d0f1e"        # Dark rose background
+hitRateLowText = "#fda4af"      # Light pink text
+hitRateWarningBg = "#3d0f1e"    # Dark rose background
+hitRateWarningText = "#fda4af"  # Light pink text
+
+# Action buttons - Amber reset, blue process, rose delete
+actionResetBg = "#d97706"       # Amber reset
+actionResetHover = "#b45309"    # Darker amber hover
+actionProcessBg = "#1d4ed8"     # Cobalt blue process
+actionProcessHover = "#1e40af"  # Darker cobalt hover
+actionDeleteBg = "#e11d48"      # Rose delete
+actionDeleteHover = "#be123c"   # Darker rose hover
+
+# Icon backgrounds - 10 distinct hues, all deuteranopia-safe
+iconBgBlue = "#1d4ed8"          # Cobalt blue
+iconBgGreen = "#0ea5e9"         # Sky blue (replaces green for deuteranopia)
+iconBgEmerald = "#0891b2"       # Teal-cyan
+iconBgPurple = "#a855f7"        # Vivid purple
+iconBgIndigo = "#6366f1"        # Indigo
+iconBgOrange = "#ea580c"        # Vivid orange
+iconBgYellow = "#fbbf24"        # Golden yellow
+iconBgCyan = "#06b6d4"          # Cyan
+iconBgTeal = "#14b8a6"          # Teal
+iconBgRed = "#e11d48"           # Rose-red
+
+# Chart colors - 8 distinct hues for clear data visualization
+chartColor1 = "#ea580c"         # Orange
+chartColor2 = "#1d4ed8"         # Cobalt blue
+chartColor3 = "#e11d48"         # Rose
+chartColor4 = "#fbbf24"         # Golden yellow
+chartColor5 = "#a855f7"         # Purple
+chartColor6 = "#0ea5e9"         # Sky blue
+chartColor7 = "#06b6d4"         # Cyan
+chartColor8 = "#f59e0b"         # Amber
+gameColor1 = "#2563eb"
+gameColor2 = "#d97706"
+gameColor3 = "#7c3aed"
+gameColor4 = "#0891b2"
+gameColor5 = "#ca8a04"
+gameColor6 = "#4f46e5"
+gameColor7 = "#ea580c"
+gameColor8 = "#0d9488"
+gameColor9 = "#9333ea"
+gameColor10 = "#b45309"
+gameColor11 = "#1d4ed8"
+gameColor12 = "#a16207"
+gameColor13 = "#6d28d9"
+gameColor14 = "#c2410c"
+gameColor15 = "#0e7490"
+gameColor16 = "#7e22ce"
+gameColor17 = "#d97706"
+gameColor18 = "#1e40af"
+gameColor19 = "#92400e"
+gameColor20 = "#5b21b6"
+gameColorOther = "#6b7280"
+chartBorderColor = "#1b1b1b"    # Dark border
+chartGridColor = "#333333"      # Grid lines
+chartTextColor = "#808080"      # Muted text
+chartCacheHitColor = "#1d4ed8"  # Cobalt blue for hits
+chartCacheMissColor = "#ea580c" # Orange for misses
+
+# Scrollbar - Neutral gray with orange hover
+scrollbarTrack = "#252526"      # Dark track
+scrollbarThumb = "#444444"      # Thumb
+scrollbarHover = "#ea580c"      # Orange hover
+
+# Access indicators - Blue public, orange secured
+publicAccessBg = "rgba(29, 78, 216, 0.2)"
+publicAccessText = "#93b4f4"
+publicAccessBorder = "rgba(29, 78, 216, 0.3)"
+securedAccessBg = "rgba(234, 88, 12, 0.2)"
+securedAccessText = "#fb923c"
+securedAccessBorder = "rgba(234, 88, 12, 0.3)"
+
+# Session colors - Orange user, sky guest, golden active
+userSessionColor = "#ea580c"
+userSessionBg = "rgba(234, 88, 12, 0.15)"
+guestSessionColor = "#0ea5e9"
+guestSessionBg = "rgba(14, 165, 233, 0.15)"
+activeSessionColor = "#fbbf24"
+activeSessionBg = "rgba(251, 191, 36, 0.15)"
+
+# Drag handle
+dragHandleColor = "#5a5a5a"     # Muted gray
+dragHandleHover = "#fb923c"     # Light orange on hover
+
+# Event colors - Same distinct palette as chart colors
+eventColor1 = "#ea580c"         # Orange
+eventColor2 = "#1d4ed8"         # Cobalt blue
+eventColor3 = "#e11d48"         # Rose
+eventColor4 = "#fbbf24"         # Golden yellow
+eventColor5 = "#a855f7"         # Purple
+eventColor6 = "#0ea5e9"         # Sky blue
+eventColor7 = "#06b6d4"         # Cyan
+eventColor8 = "#f59e0b"         # Amber
+
+# Firework/celebration colors - Deuteranopia accessible warm palette
+fireworkColor1 = "#ea580c"      # Vivid orange
+fireworkColor2 = "#1d4ed8"      # Cobalt blue
+fireworkColor3 = "#fbbf24"      # Golden yellow
+fireworkColor4 = "#e11d48"      # Rose
+fireworkColor5 = "#0ea5e9"      # Sky blue
+fireworkColor6 = "#a855f7"      # Vivid purple
+fireworkColor7 = "#f59e0b"      # Amber
+fireworkColor8 = "#ffffff"      # White
+fireworkRocketColor = "#ea580c" # Orange rocket body
+fireworkGlowColor = "#fbbf24"   # Golden glow effect
+rocketFlameColor = "#fbbf24"     # Golden yellow rocket exhaust
+rocketFlameCoreColor = "#fef3c7" # Hotter pale gold core
+
+[css]
+content = """
+/* Amber Dusk - Deuteranopia Accessible Theme */
+/* Warm charcoal backgrounds with vibrant orange-blue contrast */
+/* Safe palette: blues, oranges, pinks, purples, yellows - no greens */
+"""

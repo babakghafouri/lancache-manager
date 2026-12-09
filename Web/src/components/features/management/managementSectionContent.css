@@ -1,0 +1,603 @@
+/* Shared presentational primitives for the expanded content of Logs & Cache
+   management sections (Disk Cache, Corruption Detection and Removal, Game Detection, Log Processing,
+   Log Removal, Eviction). Matches the Schedules design language: bordered
+   tertiary fills, uppercase tracked labels, tabular figures. Import this file in
+   any management section component that uses these classes so the styles ship
+   even if the component is rendered outside StorageSection. */
+
+/* Shared recessed-well surface (see .dash-well for the app-wide idiom). */
+.mgmt-stat,
+.mgmt-panel,
+.mgmt-list {
+  background: var(--theme-bg-tertiary);
+  border: 1px solid var(--theme-border-well);
+  background-clip: padding-box;
+}
+
+/* Sub-section label inside an expanded section ("Cache Size", "Deletion method").
+   Type stack comes from .caps-label on the element. */
+.mgmt-subhead {
+  margin: 0;
+}
+
+/* Stat readout grid - auto-fits as many tiles per row as fit, then wraps. */
+.mgmt-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.625rem;
+}
+
+.mgmt-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--theme-border-radius);
+}
+
+/* Type stack from .caps-label.caps-label--sm on the element. */
+.mgmt-stat__label {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.mgmt-stat__value {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* Muted second line under a stat value (e.g. the bucket's total size beneath its count). */
+.mgmt-stat__sub {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inset configuration panel (e.g. the deletion-method selector). A bordered
+   tertiary surface that reads as a distinct block without a second card frame. */
+.mgmt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--theme-border-radius);
+}
+
+/* A segmented control built from Buttons (deletion mode): the buttons already
+   size themselves flex-1; this just guarantees they wrap cleanly on narrow cards. */
+.mgmt-segment-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Toolbar row above a data list: select-all / filter cluster on the left,
+   quiet metadata or auxiliary controls on the right. */
+.mgmt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+}
+
+/* Helper and readout lines belong on their own row. Without this the toolbar's space-between
+   flings them opposite the selectors, where they squeeze into the leftover gap and clip. */
+.mgmt-toolbar > .mgmt-scanmeta {
+  flex-basis: 100%;
+}
+
+/* Contained data list: ONE bordered tertiary surface instead of per-item rounded
+   boxes. Direct children are items - either a .mgmt-row, or a plain wrapper
+   holding a row plus its expanded detail well. Rows are told apart by their own
+   padding, never a line between them (visual rule 31). */
+.mgmt-list {
+  border-radius: var(--theme-border-radius);
+  overflow: hidden;
+}
+
+/* One list row: leading control(s), flexible body, trailing action cluster. */
+.mgmt-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.mgmt-row--interactive {
+  transition: background-color 0.15s ease;
+}
+
+.mgmt-row--interactive:hover {
+  background-color: var(--theme-bg-secondary-on-tertiary);
+}
+
+.mgmt-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.mgmt-row__title {
+  margin: 0;
+  /* --font-size-md is this theme's 14px, i.e. Tailwind's text-sm - the size
+     every management row title already renders at. */
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+/* Service/provider names read as proper nouns: capitalized and semibold, matching the
+   Game Cache Detection service cards. Compound selector so it beats the base weight. */
+.mgmt-row__title.mgmt-row__title--service {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+/* The quiet secondary line under a row title, and the same treatment used
+   standalone for a scan-metadata readout ("Results from previous scan ·
+   Jul 9, 07:10"). One rule because the two are the same type style. */
+.mgmt-row__meta,
+.mgmt-scanmeta {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mgmt-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+/* Datasource detail rows stack two action clusters on adjacent rows
+   (Save/Reset above Reposition/Process). A shared minimum width, matching the
+   w-28 cache-size input, keeps those buttons ending at the same size instead
+   of ragged, mismatched widths. */
+.datasource-row-btn {
+  min-width: 7rem;
+}
+
+/* Row-level corruption actions (View/Delete saved scan, remove suspect/invalid)
+   use Button size="xs" so they read as compact sub-row controls. The expand
+   control uses the shared icon-square, not an xs text button. The accordion
+   header above them keeps the normal sm-sized controls (SectionActionsMenu
+   kebab = 40px, matching the accordion chevron) - do not inflate the text
+   buttons in this cluster back toward that size. */
+
+.mgmt-corruption-actions .btn-icon-square {
+  flex-shrink: 0;
+}
+
+/* Expanded detail well under a list row (corruption chunks, sample URLs,
+   cache paths). A translucent step back toward the card surface reads as a
+   recessed area on every theme without hard-coding a color. The fill change is
+   its only edge (visual rule 25). */
+.mgmt-row-detail {
+  padding: 0.75rem;
+  background: var(--theme-bg-primary-emphasis);
+}
+
+/* ── Corrupt cache file detail ──────────────────────────────────────────────
+   One suspect slice: an identity line, evidence count, and a labeled key/value
+   grid so exact-path evidence reads as grouped, scannable facts. */
+.mgmt-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  /* comfortable padding on all sides so a finding is not crushed against the container edges
+     or the scrollbar; the padding of two findings is the space that tells them apart. */
+  padding: 0.75rem;
+}
+
+.mgmt-evidence:first-child {
+  padding-top: 0;
+}
+
+.mgmt-evidence:last-child {
+  padding-bottom: 0;
+}
+
+.mgmt-evidence__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mgmt-evidence__ident {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  flex: 1 1 0%;
+}
+
+.mgmt-evidence__url {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.mgmt-evidence__status {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+/* Exact evidence must remain readable without hover. URLs and cache paths are
+   selectable and may break at any character so narrow panels never overflow. */
+.mgmt-evidence__exact-value {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-size-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.mgmt-evidence__count {
+  flex-shrink: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mgmt-evidence__facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.mgmt-evidence__fact {
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.mgmt-evidence__fact dt {
+  color: var(--theme-text-muted);
+}
+
+.mgmt-evidence__fact dd {
+  margin: 0.125rem 0 0;
+  color: var(--theme-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mgmt-evidence__reason {
+  min-width: 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--theme-border-well);
+  border-radius: var(--theme-border-radius);
+  background-color: var(--theme-bg-tertiary);
+  color: var(--theme-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mgmt-evidence__reason span,
+.mgmt-evidence__reason strong {
+  display: block;
+}
+
+.mgmt-evidence__reason p {
+  margin: 0;
+}
+
+.mgmt-evidence__reason p + p {
+  margin-top: 0.75rem;
+}
+
+.mgmt-evidence__reason span {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+}
+
+.mgmt-evidence__reason strong {
+  margin-top: 0.125rem;
+  font-size: var(--font-size-md);
+  line-height: 1.45;
+  color: var(--theme-text-primary);
+}
+
+.mgmt-evidence__technical {
+  min-width: 0;
+}
+
+.mgmt-evidence__technical summary {
+  min-height: 2.75rem;
+  padding: 0.625rem 0;
+  cursor: pointer;
+  color: var(--theme-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .mgmt-evidence__technical summary:hover {
+    color: var(--theme-text-primary);
+  }
+}
+
+.mgmt-evidence__technical summary:active {
+  opacity: 0.8;
+}
+
+.mgmt-evidence__mapping {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0 0.625rem;
+}
+
+.mgmt-evidence__mapping-item {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mgmt-evidence__mapping-item dt {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+}
+
+.mgmt-evidence__mapping-item dd {
+  min-width: 0;
+  margin: 0.125rem 0 0;
+  color: var(--theme-text-secondary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mgmt-evidence__mapping code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 640px) {
+  .mgmt-evidence__facts,
+  .mgmt-evidence__mapping {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mgmt-evidence__mapping-item--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .mgmt-evidence__head {
+    flex-direction: column;
+  }
+
+  .mgmt-evidence__status {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .mgmt-evidence__count {
+    max-width: 100%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mgmt-corruption-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* Scan history View/Delete buttons render at 24px (size="xs") and stay that way at
+     desktop widths on purpose (Jul 14 decision); phones grow them to match the
+     Deletion Method Preserve/Remove All buttons (Button size="sm", measured 32px). */
+  .mgmt-corruption-actions > button {
+    flex: 1 1 auto;
+    min-height: 2rem;
+  }
+
+  /* The per-service expand chevron is icon-only; the flex-grow above stretches it
+     into a wide bar because it is the row's only growing sibling next to a
+     non-button Badge. Keep it a square touch target instead of a wide button. */
+  .mgmt-corruption-actions > button.btn-icon-square {
+    flex: 0 0 2rem;
+    width: 2rem;
+    min-width: 2rem;
+  }
+
+  /* Datasource rows: the two 7rem action buttons form a 228px cluster; the row body's
+     flex-basis is 0, so the flex line never breaks and the label column collapses to
+     ~22px between 368-600px. Full-width cluster forces the line break. */
+  .datasource-list .mgmt-row__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  /* One shared control height in the stacked cluster: .themed-input carries a 1px
+     border (34px emergent) while the borderless sm buttons already render at their
+     natural 32px (size="sm", matching the Deletion Method Preserve/Remove All
+     buttons); pin both to that 32px instead of growing the buttons past it. */
+  .datasource-list .mgmt-row__actions .themed-input,
+  .datasource-list .mgmt-row__actions > button {
+    height: 2rem;
+  }
+
+  /* The cache-size cluster grows a third control (input + Save + Reset) once a manual
+     override is set; three 7rem-floor controls need 344px, which overflows the 262px
+     content width at 390px. Relax the floor to an equal share only when a third
+     sibling is present - the common two-control clusters keep their natural width.
+     The input's own min-content is its UA default text-box size (~200px), not its
+     shrink-to-fit box, so it needs min-width: 0 rather than min-content or it still
+     overflows past the buttons next to it. */
+  .datasource-list .mgmt-row__actions:has(> :nth-child(3)) > .themed-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .datasource-list .mgmt-row__actions:has(> :nth-child(3)) > button {
+    flex: 1 1 0;
+    min-width: min-content;
+  }
+}
+
+/* ===== Data section - database table picker ===== */
+
+.db-table-item {
+  border: 1px solid var(--theme-border-well);
+  background-clip: padding-box;
+}
+
+.db-table-item-selected {
+  border-color: var(--theme-primary);
+}
+
+/* Label and recovery tag share a row so the tag reads as part of the title rather than another
+   line of prose. It wraps rather than shrinking the label on a narrow card. */
+.db-table-item-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* Whether the data comes back on its own. Scannable across a grid of 23 cards, which the sentence
+   in the details line cannot be. */
+.db-table-recovery {
+  flex-shrink: 0;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--theme-border-well);
+  background-color: var(--theme-bg-secondary);
+  color: var(--theme-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.25;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.db-table-recovery-permanent {
+  border-color: var(--theme-warning);
+  color: var(--theme-warning);
+}
+
+/* Where the data shows up, as buttons that go there. Wraps because a table can name four places
+   and the card is half a grid column on a desktop. */
+.db-table-destinations {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.375rem;
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+}
+
+.db-table-destinations-label {
+  color: var(--theme-text-muted);
+  opacity: 0.7;
+}
+
+.db-table-destination {
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid transparent;
+  background-color: var(--theme-bg-secondary);
+  color: var(--theme-warning);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.db-table-destination:hover {
+  border-color: var(--theme-warning);
+}
+
+/* The card is one big label, so a keyboard user tabs onto these directly and needs to see it. */
+.db-table-destination:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 1px;
+}
+
+/* ===== Storage section - cache eviction mode picker ===== */
+
+.eviction-mode-option {
+  border: 1px solid var(--theme-border-well);
+  border-left: 2px solid transparent;
+  background-color: var(--theme-bg-tertiary);
+  background-clip: padding-box;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.eviction-mode-option:hover {
+  background-color: var(--theme-bg-secondary-on-tertiary);
+  border-color: var(--theme-border-primary);
+  /* Reserve the accent left edge for the selected row only. */
+  border-left-color: transparent;
+}
+
+/* Selected reads with an accent left edge, matching the Schedules table rows.
+   No bright fill - the accent edge + radio communicate selection. */
+.eviction-mode-option-selected,
+.eviction-mode-option-selected:hover {
+  background-color: var(--theme-bg-tertiary);
+  border-color: var(--theme-border-well);
+  border-left-color: var(--theme-accent);
+}
+
+.eviction-radio {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--theme-border-secondary);
+  border-radius: 50%;
+  cursor: pointer;
+  transition-property: background-color, border-color, box-shadow, opacity;
+  transition-duration: 0.15s;
+  transition-timing-function: ease;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.eviction-radio:checked {
+  border-color: var(--theme-primary);
+  background-color: var(--theme-primary);
+  box-shadow: inset 0 0 0 3px var(--theme-card-bg);
+}
+
+/* ===== Grafana section - endpoint access toolbar ===== */
+
+/* Secondary "Source: ..." line under the access-mode label */
+.metrics-source-label {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+  margin-top: 0.125rem;
+}
+
+/* Two-column labeled facts (single column below 640px). Short pairs render
+   inline (label: value); wide cells stack their label above a block value so
+   multi-line cache paths keep their own lines. */

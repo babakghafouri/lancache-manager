@@ -1,0 +1,101 @@
+using LancacheManager.Core.Services;
+using LancacheManager.Infrastructure.Data;
+using LancacheManager.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace LancacheManager.Tests;
+
+/// <summary>
+/// Guards the LINQ join that feeds the per-event Prometheus gauges. A translation failure
+/// would be swallowed by the cycle's catch and leave those series empty on a real install.
+/// </summary>
+public class EventMetricsQueryTests
+{
+    private static readonly List<string> NoHiddenClients = new();
+    private static readonly List<string> NoStatsExcludedClients = new();
+
+    [Fact]
+    public void EventTotalsQuery_TranslatesToSql()
+    {
+        using var context = new AppDbContext(
+            new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql("Host=localhost;Database=event_metrics_translation_smoke_test")
+                .Options);
+
+        var downloads = LancacheMetricsService.ExcludedClientsRemoved(
+            context,
+            NoHiddenClients,
+            NoStatsExcludedClients);
+        var sql = LancacheMetricsService.EventTotalsQuery(context, downloads)
+            .OrderByDescending(row => row.TotalBytes)
+            .Take(LancacheMetricsService.MaxEventCount)
+            .ToQueryString();
+
+        Assert.DoesNotContain("EventDownloads", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Events", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("GROUP BY", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ORDER BY", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("LIMIT", sql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task EventTotalsQuery_HonorsClientExclusions()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await using var context = database.Factory.CreateDbContext();
+
+        var start = DateTime.UtcNow.AddHours(-4);
+        context.Events.Add(PartyEvent(1, "LAN Party", start, start.AddHours(8)));
+        var outside = SteamDownload(13, "10.0.0.1", 4000);
+        outside.StartTimeUtc = start.AddHours(9);
+        outside.EndTimeUtc = outside.StartTimeUtc.AddMinutes(10);
+        context.Downloads.AddRange(
+            SteamDownload(10, "10.0.0.1", 1000),
+            SteamDownload(11, "10.0.0.2", 500),
+            SteamDownload(12, "10.0.0.3", 250),
+            outside);
+        context.SaveChanges();
+
+        var downloads = LancacheMetricsService.ExcludedClientsRemoved(
+            context,
+            ["10.0.0.2"],
+            ["10.0.0.3"]);
+        var totals = LancacheMetricsService.EventTotalsQuery(context, downloads).Single();
+
+        Assert.Equal(1, totals.EventId);
+        Assert.Equal("LAN Party", totals.Name);
+        Assert.Equal(1000, totals.TotalBytes);
+        Assert.Equal(1000, totals.HitBytes);
+        Assert.Equal(1, totals.Downloads);
+    }
+
+    private static Event PartyEvent(long id, string name, DateTime start, DateTime end) => new()
+    {
+        Id = id,
+        Name = name,
+        StartTimeUtc = start,
+        EndTimeUtc = end,
+        ColorIndex = 1,
+        CreatedAtUtc = start
+    };
+
+    private static Download SteamDownload(long id, string clientIp, long hitBytes)
+    {
+        var start = DateTime.UtcNow.AddHours(-2);
+        return new Download
+        {
+            Id = id,
+            Service = "steam",
+            ClientIp = clientIp,
+            StartTimeUtc = start,
+            EndTimeUtc = start.AddMinutes(10),
+            CacheHitBytes = hitBytes,
+            CacheMissBytes = 0,
+            IsActive = false,
+            SteamAppId = 730,
+            GameName = "Counter-Strike 2",
+            Datasource = "default",
+            IsEvicted = false
+        };
+    }
+}

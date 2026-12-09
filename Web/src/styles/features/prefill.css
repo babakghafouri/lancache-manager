@@ -1,0 +1,488 @@
+@layer components {
+  /* ===== PREFILL FEATURE STYLES ===== */
+
+  .prefill-runs {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+
+  .prefill-runs__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .prefill-runs .prefill-progress-card {
+    background: var(--theme-bg-secondary);
+  }
+
+  [data-theme='light'] .prefill-runs .prefill-progress-card {
+    background: var(--theme-bg-tertiary);
+  }
+
+  .prefill-runs .prefill-progress-card:not(.prefill-progress-card--terminal) {
+    background: var(--theme-bg-surface);
+  }
+
+  .prefill-runs .prefill-run-counts {
+    color: var(--theme-text-secondary);
+  }
+
+  .prefill-runs__label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    color: var(--theme-text-primary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+
+  .prefill-runs__empty {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 1rem;
+    background: var(--theme-bg-tertiary);
+    border-radius: var(--theme-border-radius);
+    color: var(--theme-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+  }
+
+  .prefill-runs__empty-title {
+    color: var(--theme-text-primary);
+    font-weight: 600;
+  }
+
+  /* Activity Log - Icon container with dynamic background */
+  .prefill-log-icon-bg {
+    background-color: var(--log-icon-bg);
+  }
+
+  .prefill-log-icon {
+    color: var(--log-icon-color);
+  }
+
+  /* Activity Log - Color indicator line */
+  .prefill-log-color-line {
+    background-color: var(--log-line-color);
+  }
+
+  /* Network Status - grouped check wells. Compounds .well-surface so these overrides win
+     regardless of bundle order (prod strips @layer). */
+  .well-surface.prefill-network-well {
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* Group heading inside a network well; compounds .caps-label for the same reason. */
+  .caps-label.prefill-network-well-title {
+    margin-bottom: 0.125rem;
+  }
+
+  /* Disclosure toggle for long informational hints (kept out of the row rhythm). */
+  .prefill-network-hint-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.25rem;
+    border-radius: var(--theme-border-radius);
+    font-size: var(--font-size-xs);
+    color: var(--theme-text-muted);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  .prefill-network-hint-toggle:hover {
+    color: var(--theme-text-primary);
+  }
+
+  /* A run card sits inside the Prefill card and in the Prefill Sessions lists: a neutral edge,
+     never an accent, and no shadow. Compounds .themed-card so it wins over the card's own edge
+     regardless of bundle order. */
+  .prefill-progress-card.themed-card {
+    border-color: var(--theme-border-secondary);
+    box-shadow: none;
+  }
+
+  /* Progress Card - Progress bar widths (dynamic) */
+  .prefill-progress-bar {
+    width: var(--progress-width);
+  }
+
+  /* Loading State - Service-specific icon variants */
+  .prefill-loading-icon--steam {
+    background-color: var(--theme-steam-subtle);
+  }
+
+  .prefill-loading-icon--epic {
+    background-color: var(--theme-epic-subtle);
+  }
+
+  .prefill-loading-icon--battlenet {
+    background-color: var(--theme-blizzard-subtle);
+  }
+
+  .prefill-loading-icon--riot {
+    background-color: var(--theme-riot-subtle);
+  }
+
+  .prefill-loading-icon--xbox {
+    background-color: var(--theme-xbox-subtle);
+  }
+
+  .prefill-loading-spinner--steam {
+    color: var(--theme-steam);
+  }
+
+  .prefill-loading-spinner--epic {
+    color: var(--theme-epic);
+  }
+
+  .prefill-loading-spinner--battlenet {
+    color: var(--theme-blizzard);
+  }
+
+  .prefill-loading-spinner--riot {
+    color: var(--theme-riot);
+  }
+
+  .prefill-loading-spinner--xbox {
+    color: var(--theme-xbox);
+  }
+
+  /* ===== COMMAND CENTER STYLES ===== */
+
+  /* Command center outer wrapper - subtle inset panel feel */
+  .cmd-center {
+    position: relative;
+  }
+
+  /* Dim a whole command band when the surface is not usable (replaces the old
+     per-section disabled state; no nested section cards or accent stripes remain). */
+  .cmd-disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  /* Command button tile - the individual action buttons */
+  .cmd-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.375rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--theme-border-radius-lg);
+    border: 1px solid var(--theme-border-primary);
+    background: var(--theme-card-bg);
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+    text-align: left;
+    width: 100%;
+  }
+
+  .cmd-tile:hover:not(:disabled) {
+    background: var(--theme-bg-surface-hover);
+    border-color: var(--theme-border);
+  }
+
+  .cmd-tile:active:not(:disabled) {
+    background-color: var(--theme-bg-surface-active);
+  }
+
+  /* Focus outline comes from the shared .focus-ring (added on the tile button). */
+
+  .cmd-tile:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Destructive command tile */
+  .cmd-tile--destructive {
+    border-color: var(--theme-border-primary);
+  }
+
+  .cmd-tile--destructive:hover:not(:disabled) {
+    background: var(--theme-error-faint);
+    border-color: var(--theme-icon-red-muted);
+  }
+
+  /* Command tile icon container. Layout/size from shared .icon-box icon-box--sm;
+     radius stays fixed at 0.5rem (independent of the theme radius token). */
+  .icon-box.cmd-tile-icon {
+    border-radius: var(--theme-border-radius);
+  }
+
+  /* Command tiles settle in with the same quiet opacity fade the rest of the app
+     uses for sections, with no per-tile slide or stagger. */
+  .cmd-tile-enter {
+    animation: fadeIn 0.3s ease-out both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cmd-tile-enter {
+      animation: none;
+    }
+
+    .cmd-tile {
+      transition:
+        background-color 0.01ms,
+        border-color 0.01ms;
+    }
+  }
+
+  /* ===== MOBILE / TOUCH ===== */
+
+  /* Touch targets: tiles, the section kebab, and the settings row controls all reach
+     44px on touch layouts. The dropdown triggers ship a fixed h-10 utility, so height is
+     released to auto before the minimum applies. Scoped under .cmd-center so shared
+     dropdowns elsewhere keep their size. */
+  @media (max-width: 767.98px), (hover: none) {
+    .cmd-center .cmd-tile {
+      min-height: 44px;
+    }
+
+    .cmd-center .stat-pair__value button:not(.segmented-control-button) {
+      height: auto;
+      min-height: 44px;
+    }
+
+    .prefill-network-hint-toggle {
+      min-height: 44px;
+      padding: 0.25rem 0.375rem;
+    }
+  }
+
+  /* Header session timer + End Session. A shared 7rem box stacked "51m 36s"
+     and clipped the button label. Keep both on one line at the same floor. */
+  .prefill-session-timer,
+  .prefill-end-session {
+    min-width: 9rem;
+    flex-wrap: nowrap;
+  }
+
+  .prefill-session-timer svg {
+    flex-shrink: 0;
+  }
+
+  .prefill-session-timer > span {
+    white-space: nowrap;
+  }
+
+  .prefill-run-heading,
+  .prefill-run-counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prefill-progress-card__body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .prefill-progress-card--terminal .prefill-run-heading button {
+    min-height: 2.25rem;
+  }
+
+  .prefill-run-terminal-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem 1.25rem;
+    min-width: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prefill-run-title,
+  .prefill-run-status,
+  .prefill-run-selection,
+  .prefill-run-outcomes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .prefill-run-title {
+    flex: 1;
+  }
+
+  .prefill-run-title h4 {
+    font-weight: 600;
+  }
+
+  .prefill-run-status {
+    color: var(--theme-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  .prefill-run-outcomes {
+    gap: 0.375rem 0.75rem;
+    margin: 0;
+    color: var(--theme-text-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 400;
+  }
+
+  .prefill-run-terminal-summary > div {
+    display: grid;
+    gap: 0.125rem;
+    min-width: 0;
+  }
+
+  .prefill-run-terminal-summary dt {
+    color: var(--theme-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .prefill-run-terminal-summary dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--theme-text-primary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+  }
+
+  .prefill-run-heading button,
+  .prefill-run-details {
+    min-height: 44px;
+  }
+
+  .prefill-progress-card--terminal .prefill-run-details {
+    min-height: 2.25rem;
+    padding-block: 0.25rem;
+  }
+
+  .prefill-run-details {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.5rem 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .prefill-run-details:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  .prefill-run-details__icon {
+    flex-shrink: 0;
+    transition: transform 200ms ease-out;
+  }
+
+  .prefill-run-details__icon--open {
+    transform: rotate(180deg);
+  }
+
+  .prefill-run-details-content {
+    padding: 0.25rem 0 0.125rem 1.375rem;
+  }
+
+  .prefill-run-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1.5rem;
+    margin: 0;
+  }
+
+  .prefill-run-detail-grid__item {
+    display: grid;
+    grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr);
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .prefill-run-detail-grid__item--wide {
+    grid-column: 1 / -1;
+  }
+
+  .prefill-run-detail-grid dt {
+    color: var(--theme-text-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .prefill-run-detail-grid dd {
+    min-width: 0;
+    margin: 0;
+    color: var(--theme-text-secondary);
+    overflow-wrap: anywhere;
+  }
+
+  .prefill-run-detail-grid__identifier {
+    overflow-wrap: anywhere;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: var(--font-size-xs);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .prefill-run-details:focus-visible {
+    outline: 2px solid var(--theme-primary);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 767.98px) {
+    .prefill-progress-card--terminal .prefill-run-heading button,
+    .prefill-progress-card--terminal .prefill-run-details {
+      min-height: 44px;
+    }
+
+    .prefill-run-terminal-summary {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .prefill-run-terminal-summary > :last-child:nth-child(3) {
+      grid-column: 1 / -1;
+    }
+
+    .prefill-run-detail-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .prefill-run-detail-grid__item--wide {
+      grid-column: auto;
+    }
+  }
+
+  @media (max-width: 479.98px) {
+    .prefill-run-details-content {
+      padding-left: 0.75rem;
+    }
+
+    .prefill-run-detail-grid__item {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .prefill-run-details__icon {
+      transition: none;
+    }
+  }
+}

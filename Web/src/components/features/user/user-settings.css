@@ -1,0 +1,20 @@
+/* The Users detail panes' own setting pieces: the fixed-width dropdown wrapper and the metrics
+   note. The section and setting-row layout is in split-view.css. */
+
+.user-settings-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  /* Fixed control width: the multi-select trigger's label changes with the
+     selection ("2 selected" / "All selected"), and a content-sized wrapper made
+     the control and its menu shift on every change. Every setting row's dropdown takes the
+     field column, the width of the Clients panes' controls, and the pane's width on a phone. */
+  width: 28rem;
+  max-width: 100%;
+}
+
+/* The metrics row's "Source: UI override" note follows its switch, so on a phone, where the note
+   wraps, the switch still sits right under its label. */
+.user-settings-field-controls:has(> .metrics-toggle-row) > span {
+  order: 1;
+}

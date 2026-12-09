@@ -1,0 +1,128 @@
+/* Prefill Sessions — page-local layout only. Rows, stats, and wells come from
+   managementSectionContent.css + the shared session-row helpers in user.css. */
+
+.prefill-sessions-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.prefill-sessions-section > .group {
+  margin-top: 0.75rem;
+}
+
+.prefill-session-detail {
+  gap: 1.25rem;
+}
+
+.prefill-session-detail__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0;
+}
+
+.prefill-session-detail__facts > div {
+  min-width: 0;
+}
+
+.prefill-session-detail__facts dt {
+  margin-bottom: 0.25rem;
+  color: var(--theme-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.prefill-session-detail__facts dd {
+  margin: 0;
+  color: var(--theme-text-secondary);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.prefill-session-detail__content {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.prefill-session-detail__schedules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .prefill-session-detail__content {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+    align-items: start;
+  }
+}
+
+.prefill-history-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.prefill-history-filters > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.prefill-history-filters .ed-trigger {
+  min-height: 2.5rem;
+  width: 100%;
+}
+
+@media (min-width: 640px) {
+  .prefill-history-filters {
+    justify-content: flex-end;
+  }
+
+  .prefill-history-filters > div {
+    flex: 0 0 auto;
+  }
+
+  /* Longest labels are "All Statuses" and "All Platforms". Without a floor the
+     trigger shrinks when a shorter option is selected. */
+  .prefill-history-filters .prefill-filter-status {
+    min-width: 9.5rem;
+  }
+
+  .prefill-history-filters .prefill-filter-platform {
+    min-width: 10.5rem;
+  }
+}
+
+.prefill-pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 1rem;
+}
+
+.prefill-input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--theme-border-radius);
+  font-size: var(--font-size-md);
+  background-color: var(--theme-input-bg);
+  color: var(--theme-text-primary);
+  border: 1px solid var(--theme-input-border);
+}
+
+.prefill-input:focus:not(:focus-visible) {
+  outline: none;
+  border-color: var(--theme-border-focus);
+}
+
+.prefill-input:focus-visible {
+  border-color: var(--theme-border-focus);
+  outline-offset: -2px;
+}
+
+.prefill-input::placeholder {
+  color: var(--theme-text-muted);
+}

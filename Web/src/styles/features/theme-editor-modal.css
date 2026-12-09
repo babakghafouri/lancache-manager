@@ -1,0 +1,91 @@
+/* Create / edit theme modal shell.
+
+   The modal is opened with `bodyFlexLayout`, so its body is a flex column that never scrolls on
+   its own (Modal.tsx picks `flex flex-col overflow-hidden` there instead of `overflow-y-auto`).
+   That is what lets the pane switcher and the action row stay put while only the middle scrolls;
+   with the default body branch the whole thing scrolls as one page and the Save button ends up
+   below the modal's visible bottom edge. */
+.theme-editor-modal {
+  display: flex;
+  flex-direction: column;
+  /* A 0 flex-basis rather than `auto`: `auto` sizes from content first and does not reliably give
+     the children a definite height to resolve against, which leaves the scroll area sized to its
+     content instead of to the space left over. */
+  flex: 1;
+  /* A fixed floor, not a viewport-derived one: tying the floor to 100vh pinned the modal to
+     near-full page height on tall monitors no matter how little a pane held. 20rem is enough to
+     keep the sparse Theme Information pane from shrink-wrapping into a sliver, while content
+     otherwise drives the height up to the dialog's own max-height cap. */
+  min-height: 20rem;
+  gap: 1.25rem;
+}
+
+/* No overflow of its own: the scrolling happens inside the CustomScrollbar this wraps. Setting it
+   here as well would nest a second scroller inside the first. */
+.theme-editor-modal__scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.theme-editor-modal__pane {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  /* 1px inset keeps a field's border and its focus edge a hair off the scroll viewport's clip. */
+  padding: 1px;
+}
+
+/* The Basics pane's base color rows, on the same rhythm as the grouped rows in the Colors pane. */
+.theme-editor-modal__base-colors {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* The two preset-load buttons under the dark-theme checkbox. Full flex basis pushes the pair onto
+   its own line so the checkbox is not sharing a row with much taller controls, and the 1fr columns
+   keep the matched pair identical widths. Below the two-column minimum they stack full width. */
+.theme-editor-modal__preset-row {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.theme-editor-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--theme-border-secondary);
+}
+
+@media (max-width: 639.98px) {
+  /* The three pane names do not fit side by side on a phone, and the modal body clips whatever
+     runs past its edge, which slices the last one mid-word. Tighter side padding buys back the
+     width they need, and a zero min-width lets the buttons actually take their flex share so a
+     long name ends in an ellipsis rather than a hard cut. */
+  .theme-editor-modal .segmented-control-button {
+    min-width: 0;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  /* Block, not the flex box it is by default: text-overflow does nothing to the contents of a
+     flex container, so the name was being cut off with no ellipsis to show it had been. These
+     labels are plain text with no icon beside them, so nothing needs the flex box. */
+  .theme-editor-modal .segmented-control-label {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Full-width stacked buttons, confirm on top so it sits closest to the thumb. */
+  .theme-editor-modal__actions {
+    flex-direction: column-reverse;
+  }
+
+  .theme-editor-modal__actions > * {
+    width: 100%;
+  }
+}

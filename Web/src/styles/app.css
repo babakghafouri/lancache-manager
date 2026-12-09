@@ -1,0 +1,93 @@
+/* App-level layout and content states */
+
+.app-content-pending {
+  opacity: 0.7;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+/* Config error screen - shown when initial config fetch fails */
+.config-error-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 1.5rem;
+  overflow-y: auto;
+  background-color: var(--theme-bg-primary);
+}
+
+.config-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  border-radius: var(--theme-border-radius-lg);
+  border: 1px solid var(--theme-border-primary);
+  background-color: var(--theme-bg-secondary);
+  width: 100%;
+  max-width: 24rem;
+  text-align: center;
+}
+
+/* Password recovery, collapsed behind a quiet disclosure. It applies a live password change,
+   so reaching it takes a deliberate click and a pasted API key rather than one stray tap. */
+.config-error-recovery {
+  width: 100%;
+  padding-top: 1rem;
+}
+
+.config-error-recovery-toggle {
+  width: 100%;
+  padding: 0.25rem 0;
+  border: none;
+  background: none;
+  color: var(--theme-text-muted);
+  font-size: var(--font-size-md);
+  text-align: center;
+  text-decoration: underline;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.config-error-recovery-toggle:hover {
+  color: var(--theme-text-primary);
+}
+
+.config-error-recovery-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  text-align: left;
+}
+
+.config-error-recovery-heading {
+  margin: 0;
+  color: var(--theme-text-primary);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
+.config-error-recovery-description {
+  margin: 0;
+  color: var(--theme-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+.config-error-recovery-input {
+  width: 100%;
+  padding: 0.625rem 0.75rem;
+}
+
+.config-error-recovery-note {
+  margin: 0;
+  color: var(--theme-error-text);
+  font-size: var(--font-size-sm);
+}
+
+.config-error-recovery-note-ok {
+  color: var(--theme-success-text);
+}

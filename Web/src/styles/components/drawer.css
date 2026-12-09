@@ -1,0 +1,143 @@
+/* ===== CUSTOM DRAWER COMPONENT ===== */
+
+/* These values only hold because Drawer.tsx portals this root to document.body. Rendered in
+   place it lands inside .event-frame-content (position: relative + z-index: 1 in events.css),
+   whose stacking context caps the whole drawer at 1 - the sticky nav (z-50) then paints over
+   the open panel and no number here can beat it. */
+.custom-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+
+.custom-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--theme-bg-overlay);
+  backdrop-filter: blur(2px);
+  z-index: 200;
+}
+
+.custom-drawer-panel {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  /* Widened from 550px - the Downloads card-view stats drawer (this component's only current
+     consumer) packs a two-column label/value layout that felt cramped at the old width. */
+  width: 680px;
+  max-width: 90vw;
+  z-index: 201;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: drawer-slide-in 0.2s ease-out;
+  background: var(--theme-bg-elevated);
+  color: var(--theme-text-primary);
+  /* Swipe-to-close offset; Drawer.tsx writes only the measured px onto the element. Deliberately
+     untransitioned: the panel has to sit exactly under the finger, and a transition here also has
+     to be suppressed during the drag, which means toggling it back on afterwards - and restoring
+     either `transition` or `animation` on this element replays the open. */
+  transform: translateX(var(--drawer-swipe-x, 0px));
+  /* Vertical panning stays native so the drawer body still scrolls; horizontal is the swipe. */
+  touch-action: pan-y;
+}
+
+.custom-drawer-right {
+  right: 0;
+}
+
+.custom-drawer-left {
+  left: 0;
+}
+
+@keyframes drawer-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.custom-drawer-left.custom-drawer-panel {
+  animation-name: drawer-slide-in-left;
+}
+
+@keyframes drawer-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+/* Both selectors: the left drawer's name rule outranks the panel's own. */
+@media (prefers-reduced-motion: reduce) {
+  .custom-drawer-panel,
+  .custom-drawer-left.custom-drawer-panel {
+    animation: none;
+  }
+}
+
+/* The first touch of a swipe retires the open animation for the rest of the panel's life, and it
+   must never come back: dropping a class that carried `animation: none` restarts drawer-slide-in
+   from translateX(100%), so the panel slid fully open again the moment the finger lifted and only
+   then vanished. Keeping it also stops a swipe started inside the 0.2s open window from being
+   overridden by the animation still running. Two classes to match the left-drawer rule above, and
+   placed after it so the equal specificity resolves this way. */
+.custom-drawer-panel.custom-drawer-panel--swiped {
+  animation: none;
+}
+
+.custom-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem;
+  min-height: 3.5rem;
+  flex-shrink: 0;
+  background: var(--theme-bg-elevated);
+  border-bottom: 1px solid var(--theme-border-elevated);
+}
+
+.custom-drawer-title {
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  min-width: 0;
+  color: var(--theme-text-primary);
+}
+
+/* Square footprint (2rem) comes from the shared .btn-icon-square--sm; the tighter
+   0.25rem radius and flex centering stay local. */
+.custom-drawer-close {
+  display: flex;
+  align-items: center;
+  border: none;
+  border-radius: var(--theme-border-radius);
+  background: transparent;
+  color: var(--theme-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: 0.5rem;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.custom-drawer-close:hover {
+  background-color: var(--theme-bg-hover);
+  color: var(--theme-text-primary);
+}
+
+.custom-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1rem;
+  background: var(--theme-bg-elevated);
+}

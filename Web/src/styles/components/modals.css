@@ -1,0 +1,492 @@
+@layer components {
+  /* ==============================================
+   * MODALS - Backdrop, Content, Animations
+   * ============================================== */
+
+  /* Modal-specific styles for smooth animations and preventing layout shift */
+  /* Fallback z-index only. Modal.tsx assigns the AUTHORITATIVE value inline: a monotonic per-open
+   * counter (so a later modal always stacks above an earlier one) plus a strictly-higher 'elevated'
+   * band for keep-pending login prompts. This rule must NOT use !important - a non-important author
+   * rule can never beat that inline style, so it only covers a backdrop that somehow renders without
+   * the inline value. (A previous `z-index: 80 !important` here silently defeated the entire inline
+   * scheme, pinning every backdrop to 80 and leaving reopened modals stuck behind others.) */
+  .modal-backdrop {
+    z-index: 80;
+  }
+
+  /* Prevent body shift when modal opens */
+  body.modal-open,
+  html.modal-open {
+    overflow: hidden !important;
+  }
+
+  /* Smooth modal animations */
+  .modal-backdrop,
+  .modal-backdrop > div {
+    will-change: transform, opacity;
+  }
+
+  /* Enhanced modal animations */
+  .modal-backdrop {
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+  }
+
+  /* ==============================================
+   * MODAL SCROLLING BEHAVIOR
+   * ============================================== */
+
+  /* Prevent scroll chaining when modal content is scrolled */
+  .modal-backdrop {
+    overscroll-behavior: contain;
+  }
+
+  /* ==============================================
+   * FULL SCAN REQUIRED MODAL
+   * ============================================== */
+
+  /* Layout/size/radius come from the shared .icon-box + .icon-box--sm. */
+  .full-scan-modal-icon {
+    background-color: var(--theme-warning-bg);
+    color: var(--theme-warning);
+  }
+
+  .full-scan-modal-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .full-scan-modal-description {
+    font-size: var(--font-size-md);
+    color: var(--theme-text-secondary);
+    line-height: 1.5;
+    max-width: 70ch;
+    margin: 0;
+  }
+
+  /* One .mgmt-row per way forward, inside the shared .well-surface, with no line between rows.
+     A dialog row gets more room than a dense management list: 16px padding, equal to the gap
+     between text and button, so the edge is never tighter than the space inside. */
+  .mgmt-row.full-scan-modal-choice {
+    gap: 1rem;
+    padding: 1rem;
+  }
+
+  /* The cost sentence is what the user decides on, so it keeps the dialog's reading size and
+     secondary text instead of the list's 11px muted meta line: a sentence the user must read
+     is never set below --font-size-base. */
+  .mgmt-row__meta.full-scan-modal-choice-summary {
+    font-size: var(--font-size-base);
+    line-height: 1.5;
+    color: var(--theme-text-secondary);
+  }
+
+  /* The reason a row's button is off wears the shared .text-warning-text, which one class
+     cannot apply over the two-class rule above; this compound only lets it through. */
+  .mgmt-row__meta.full-scan-modal-choice-summary.text-warning-text {
+    color: var(--theme-warning-text);
+  }
+
+  /* Both row buttons share one width, wide enough for the longest label of either
+     (the Downloading state included), so the pair lines up on one right edge. */
+  .full-scan-modal-choice-action {
+    flex: 0 0 10rem;
+  }
+
+  /* Phones: each row stacks its text over a full-width 44px button (buttons.css raises the
+     height); the footer stacks through .confirmation-modal__actions. */
+  @media (max-width: 639.98px) {
+    .mgmt-row.full-scan-modal-choice {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.75rem;
+      padding: 0.75rem;
+    }
+
+    .full-scan-modal-choice-action {
+      flex-basis: auto;
+      width: 100%;
+    }
+  }
+
+  /* ==============================================
+   * SERVICE AUTH MODALS
+   * ============================================== */
+
+  /* Every state of every login draws the same three children in the same order: a title, the
+     controls for this step, and the line under them. One rhythm, 16px, declared once, covers the
+     gaps between them and the gaps inside the controls. Tailwind's space-y utilities are kept off
+     these two elements on purpose: .space-y-4 > :not([hidden]) ~ :not([hidden]) ties with a bare
+     local class, and the production build strips @layer and code-splits the CSS, so bundle order
+     would pick the winner. */
+  .login-states > * + *,
+  .login-task > * + * {
+    margin-top: 1rem;
+  }
+
+  /* Four of the states only ask a question and carry no controls at all. The empty middle child
+     takes its own gap with it, so the title sits straight above the line. */
+  .login-states > .login-task:empty {
+    margin-top: 0;
+  }
+
+  /* The line is the one reserved space in the design, and it holds its height whether it carries
+     the live status alone or the reason the last attempt stopped under it. That
+     is what makes every idle-to-working change move the panel no pixels: the panel is centered by
+     the modal shell, so a height change slides both its edges and the footer buttons out from under
+     the pointer mid-login.
+
+     66px is a two-line error: 12px of padding, two 21px line boxes, 12px of padding. That is the
+     size the sentences this row carries actually come out at, both at the 462px the panel gives
+     them on a desktop and at the 299px it gives them on a phone, so the panel is the same height
+     whether the last attempt worked or not. The 40px status box sits inside
+     it, which is what the reservation costs: 26px of quiet space in the states with nothing to
+     report, against a Login button that slides 13px down under the pointer that just pressed it.
+     Both numbers are measured at 1280x800, the second by taking this line back to 2.5rem.
+
+     Moving the error below the footer instead, so it has nowhere to push, does not work: the modal
+     is centered, so any growth re-centers it, and growth under the button pulls the button 45px UP,
+     which is worse and moves it toward the pointer. Measured the same way. */
+  .login-attempt-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    min-height: 4.125rem;
+  }
+
+  /* The error takes the whole row rather than shrinking to its text, the way the status box and the
+     note already do. Without this it is a flex item sized to its content and the box edges land in
+     a different place for every message. */
+  .login-attempt-slot > .alert {
+    width: 100%;
+  }
+
+  /* The live status of a login attempt on one line. Surface, border and radius come from the
+     shared .well-surface, which declares no flow of its own, so nothing here can tie with it
+     and let bundle order pick the winner. Padding lands the row at 40px, the same height as an
+     md Button: 9px + a 20px line box + 9px + the 1px border on each side, which is exactly the
+     height the slot around it reserves. The min-height holds that 40px when the row carries only
+     the countdown's smaller line. */
+  .well-surface.login-attempt-status {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0.5625rem 0.75rem;
+    font-size: var(--font-size-base);
+  }
+
+  /* The row is the live region, so it stays in the page through every state of a login, and the
+     states that wait on nothing leave it with no label. Take away the box rather than the row
+     itself: display:none would drop it out of the accessibility tree, and staying in that tree is
+     the whole reason it is mounted this early. */
+  .well-surface.login-attempt-status:empty {
+    padding: 0;
+    border-width: 0;
+  }
+
+  /* The prompt title: the service tile, then "Log in to <Service>" with the container account
+     notice under it. Size and weight of the title text come from .modal-title. */
+  .login-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  /* The notice sits inside .modal-title, which is semibold, so it resets the weight itself. */
+  .login-modal-notice {
+    margin: 0;
+    font-size: var(--font-size-base);
+    line-height: 1.25rem;
+    font-weight: 400;
+    color: var(--theme-text-muted);
+  }
+
+  /* Display, centering and radius come from the shared .icon-box. */
+  .login-modal-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .login-modal-icon--steam {
+    background: var(--theme-steam-faint);
+    color: var(--theme-steam);
+  }
+
+  .login-modal-icon--epic {
+    background: var(--theme-epic-faint);
+    color: var(--theme-epic);
+  }
+
+  .login-modal-icon--xbox {
+    background: var(--theme-xbox-faint);
+    color: var(--theme-xbox);
+  }
+
+  .login-steps {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .login-steps__item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .login-steps__name {
+    min-width: 0;
+    font-size: var(--font-size-base);
+    color: var(--theme-text-muted);
+  }
+
+  .login-steps__item[aria-current='step'] .login-steps__name {
+    font-weight: 500;
+    color: var(--theme-text-primary);
+  }
+
+  .login-steps__connector {
+    flex: 0 0 2rem;
+    height: 2px;
+    background: var(--theme-border-secondary);
+  }
+
+  .login-steps__connector--done {
+    background: var(--theme-success);
+  }
+}
+.modal-header {
+  gap: 1rem;
+}
+
+.modal-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.modal-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  /* The X glyph sits 10px inside this 40px hit area (12px inside 44px on phones), so the header
+     read that much wider on the right than on the left. Pulling the button into the padding by
+     the same inset lines the glyph up with the body's right edge and keeps the full hit area. */
+  margin-right: -0.625rem;
+}
+
+.confirmation-modal__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.confirmation-modal__title-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.confirmation-modal__title-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.confirmation-modal__content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* The unmapped removal count has one height in every state, so the dialog does not grow and
+   re-center when the count returns. The per-service list scrolls inside it, since a cache can
+   hold any number of services. Two service rows fit; a third shows only in part, which is the
+   cue that the list scrolls. */
+.unmapped-removal-count {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  height: 8rem;
+}
+
+.unmapped-removal-count__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* The rows keep the summary's left edge; the right inset is the rail's gutter. */
+.unmapped-removal-count__list > .csb-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-right: 1rem;
+}
+
+.confirmation-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--theme-border-secondary);
+}
+
+.confirmation-modal__actions > button {
+  min-width: 8.5rem;
+  white-space: normal;
+}
+
+/* A confirm dialog's buttons share one width: they grow alike up to 12rem and stay on the right.
+   Larger dialogs that reuse the footer class keep their content-sized buttons. */
+@media (min-width: 640px) {
+  .confirmation-modal__content > .confirmation-modal__actions > button {
+    flex: 1 1 0;
+    max-width: 12rem;
+  }
+}
+
+/* What a footer is waiting on, with the dialog's only spinner. It takes the free space at the
+   start of the row so the buttons stay against the right edge. */
+.confirmation-modal__status {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--theme-text-muted);
+  font-size: var(--font-size-base);
+}
+
+/* A confirm dialog draws its busy line from the start with the spinner and label unseen, so the
+   buttons beside it keep their width when it shows; only the content inside the status region
+   changes at the click. */
+.confirmation-modal__status > span[aria-hidden] {
+  display: contents;
+}
+
+.confirmation-modal__status > span[aria-hidden='true'] {
+  visibility: hidden;
+}
+
+/* A dialog whose footer stays put: the body passes `bodyFlexLayout` to Modal, and this column
+   holds the scrolling content above the footer. */
+.modal-body-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The ordinary modal body scrolls inside the shared rail while retaining Modal's original
+   horizontal and vertical content insets. The dialog header stays outside this scroll owner. */
+.modal-body--scroll {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.modal-body--scroll > .csb-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 640px) {
+  .modal-body--scroll.csb--inline.csb--default {
+    --csb-content-gap: 1.5rem;
+  }
+}
+
+/* The one scroll owner above a fixed footer. A footer that scrolled with the content spent the
+   whole overflow range half cut off against the modal's bottom edge: the buttons were reachable,
+   but only after scrolling to the very last pixel. */
+.modal-body-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-body-scroll > .csb-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* Login dialogs keep their existing content width and put the rail in the modal body's padding. */
+.modal-body-scroll.csb.csb--rail.csb--outer {
+  --csb-content-gap: 0rem;
+}
+
+.setup-gate-scroll.csb--inline.csb--default {
+  --csb-content-gap: 1.25rem;
+}
+
+.setup-gate-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.setup-gate-scroll > .csb-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-block: 1.25rem;
+  overscroll-behavior: contain;
+}
+
+@media (min-width: 640px) {
+  .setup-gate-scroll.csb--inline.csb--default {
+    --csb-content-gap: 2rem;
+  }
+
+  .setup-gate-scroll > .csb-viewport {
+    padding-block: 2rem;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .modal-close {
+    flex-basis: 2.75rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-right: -0.75rem;
+  }
+
+  .confirmation-modal__actions {
+    flex-direction: column;
+  }
+
+  /* Full-width controls keep translated and entity-specific labels on one 44px line. */
+  .confirmation-modal__actions > button {
+    flex: 0 0 2.75rem;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .confirmation-modal__secondary {
+    order: 1;
+  }
+
+  .confirmation-modal__status {
+    flex-basis: 100%;
+  }
+}

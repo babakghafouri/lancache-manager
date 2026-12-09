@@ -1,0 +1,48 @@
+@layer components {
+  /* ===== PAGINATION - Sticky Top ===== */
+  /*
+   * Pagination bar sticks below the mobile nav (h-12 = 3rem = 48px).
+   * Uses a low z-index so the notification bar overlays it when both are visible.
+   */
+  .pagination-sticky {
+    position: sticky;
+    z-index: 30; /* Below notification bar's z-40 and nav's z-50 */
+    top: 3rem; /* Below mobile nav (h-12 = 3rem = 48px) */
+    background: var(--theme-bg-primary);
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  @media (min-width: 768px) {
+    .pagination-sticky {
+      top: 0; /* On desktop, nav is relative, so stick to viewport top */
+      z-index: 30;
+    }
+  }
+
+  /* ===== PAGE CONTENT FADE TRANSITION ===== */
+  /* Page content fade transition */
+  .page-content-transition {
+    transition: opacity 0.15s ease-out;
+  }
+
+  .page-content-transition.page-fading {
+    opacity: 0;
+  }
+
+  /* ===== MOBILE RESPONSIVE UTILITIES ===== */
+
+  /* Extra small screens (below 480px) */
+  @media (max-width: 479.98px) {
+    .xs\:block {
+      display: block;
+    }
+  }
+
+  /* Small screens and up (480px+) */
+  @media (min-width: 480px) {
+    .xs\:block {
+      display: block;
+    }
+  }
+}

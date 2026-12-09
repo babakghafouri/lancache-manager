@@ -1,0 +1,200 @@
+@layer components {
+  /* ==============================================
+   * BADGES - Cache, Status, Session, Count, Live
+   * ============================================== */
+
+  /* Cache Performance Indicators */
+  .cache-hit {
+    color: var(--theme-success-text);
+  }
+
+  .cache-miss {
+    color: var(--theme-warning-text);
+  }
+
+  /* Badge Base Class */
+  .themed-badge {
+    @apply px-1.5 font-semibold;
+    /* Vertical padding is deliberately lopsided. Centering aligns the font's box, not the glyphs,
+       and the box reserves descender room this badge can never use: the text is always uppercase,
+       so nothing is drawn below the baseline. That empty descent pushed the visible characters
+       0.9px above center. Moving most of 1px of the 4px from the bottom to the top puts the ink
+       back on the center line.
+       2.9 and not a round 3: at 3px the text lands 0.19 CSS px low, which nothing shows on a 1x
+       display but a phone renders as more than half a device pixel, so the ink sits visibly off
+       center there and nowhere else. Measured even at 1x, 2x and 3x at this split. */
+    padding-top: 2.9px;
+    padding-bottom: 1.1px;
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    flex-shrink: 0;
+    /* Below --font-size-2xs, which is the floor of the shared scale, because capitals have no
+       descenders and fill the cap height: the same size reads larger uppercase than it did in
+       mixed case. The scale keeps its floor for the labels that are still mixed case. */
+    font-size: 0.5625rem; /* 9px */
+    line-height: 1.2;
+    /* The pill keeps roughly the 16px it had at the larger type. Height here comes from
+       line-height plus padding, so shrinking the text alone would have taken the whole badge down
+       to 14.8px and moved it out of step with the controls it sits beside.
+       17 and not 16 because the capitals paint exactly 7px tall: an even box leaves an odd number
+       of pixels to share, so the text can only ever sit a pixel high or a pixel low. An odd box
+       splits evenly. It also squares the plain badge up with the count chip, which the border was
+       already pushing to this height. */
+    min-height: 1.0625rem; /* 17px */
+    /* The chip step of the scale, not a literal 3px: hard-coded, a badge kept its corners even
+       when the theme asked for sharp ones, which every other surface honors. */
+    border-radius: var(--theme-border-radius-sm);
+    white-space: nowrap;
+    text-transform: uppercase;
+    /* Tracking is em-relative, so it shrinks with the font. Nudged up to hold roughly the same
+       absolute air between capitals as the previous size did. */
+    letter-spacing: 0.05em;
+  }
+
+  /* Clickable chip: same uppercase pill as the span, minus the UA button border
+     and font so it does not jump when a static "using default" chip becomes an
+     action. */
+  button.themed-badge {
+    cursor: pointer;
+    border: none;
+    font-family: inherit;
+  }
+
+  button.themed-badge.status-badge-neutral:hover,
+  button.themed-badge.status-badge-neutral:active {
+    background-color: var(--theme-bg-surface-hover);
+    color: var(--theme-text-secondary);
+  }
+
+  /* A warning chip that acts answers with a ring rather than a new fill: the amber surface and its
+     text are a contrast-checked pair in every theme, and swapping either one for a hover state
+     would have to be re-checked per theme to stay readable. */
+  button.themed-badge.status-badge-warning {
+    transition: box-shadow 0.15s ease;
+  }
+
+  button.themed-badge.status-badge-warning:hover,
+  button.themed-badge.status-badge-warning:active {
+    box-shadow: inset 0 0 0 1px var(--theme-warning);
+  }
+
+  /* Status badges */
+  .status-badge-warning {
+    background-color: var(--theme-warning-bg);
+    color: var(--theme-warning-text);
+  }
+
+  .status-badge-error {
+    background-color: var(--theme-error-bg);
+    color: var(--theme-error-text);
+  }
+
+  .status-badge-success {
+    background-color: var(--theme-success-bg);
+    color: var(--theme-success-text);
+  }
+
+  .status-badge-info {
+    background-color: var(--theme-info-bg);
+    color: var(--theme-info-text);
+  }
+
+  /* Gray-tinted fill derived from the badge's own text color, so the neutral badge
+     reads as a real filled chip like the warning/error/success badges (each a muted
+     tint of its text) instead of a transparent gray label. No border: the fill defines
+     it, matching the borderless colored badges. Count chips re-add their own border
+     via .badge-count below, so those are unaffected. */
+  .status-badge-neutral {
+    background-color: var(--theme-text-secondary-muted);
+    color: var(--theme-text-secondary);
+  }
+
+  /* Notification-visibility pill — one soft violet hue, two treatments, so the
+   * pair reads as a single on/off axis distinct from the green/red operational
+   * badges. A soft violet fill = the run is VISIBLE (present in the notification
+   * bar); a dotted outline = SILENT (ghosted / it won't surface). The muted tint
+   * matches the toggle's active Visible side, and both variants are border-box so
+   * the dotted border never changes the pill's box vs its filled sibling in a row. */
+  .status-badge-waiting {
+    background-color: var(--theme-waiting-muted);
+    color: var(--theme-waiting-text);
+  }
+
+  /* A job that ended while its cache repair still runs: teal, apart from running blue. */
+  .status-badge-repairing {
+    background-color: var(--theme-repairing-muted);
+    color: var(--theme-repairing-text);
+  }
+
+  .status-badge-waiting-outline {
+    background-color: transparent;
+    color: var(--theme-waiting-text);
+    border: 1px dotted var(--theme-waiting);
+  }
+
+  /* Numeric count indicator — THE canonical look for every count/number badge
+   * across the app (nav counts, section-header counts, selection counts, etc.).
+   * Square box with lightly rounded corners (inherits themed-badge's 3px radius,
+   * never rounded-full) + centered tabular figures. Compose on top of a Badge
+   * variant (`<Badge variant="neutral" className="badge-count">`) or a raw span
+   * (`themed-badge status-badge-neutral badge-count`). The border is a subtle dark
+   * gray (--theme-border-secondary, the same color the cards use) so the chip
+   * blends quietly into the surface instead of reading as a bright outline. On a
+   * SATURATED color fill (primary-blue active tab, live-green badge) a gray border
+   * goes muddy, so those badges add `.badge-count-on-color` to switch the outline to
+   * a translucent white. Placed after the status-badge-* rules so its border wins. */
+  .badge-count {
+    justify-content: center;
+    min-width: 1.25rem;
+    border: 1px solid var(--theme-border-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Neutral count chips ride on buttons and selected segments. The neutral fill is a
+     20% wash of secondary text, so the control's color shows through and the numeral
+     (often inherited button-text) disappears into it. An opaque well keeps the chip
+     the same on idle and selected controls. Compounded so it wins in the prod bundle
+     after @layer is stripped. */
+  .themed-badge.status-badge-neutral.badge-count {
+    background-color: var(--theme-bg-secondary);
+    color: var(--theme-text-secondary);
+    border-color: var(--theme-border-secondary);
+  }
+
+  /* Segments set text-themed-button and a saturated fill on the selected half.
+     A count chip that inherits those washes into the button. Pin every count
+     inside a segment to the same opaque chip, selected or not. */
+  .segmented-control-button .badge-count {
+    background-color: var(--theme-bg-secondary);
+    color: var(--theme-text-secondary);
+    border-color: var(--theme-border-secondary);
+    animation: none;
+  }
+
+  /* Count badge sitting on a saturated color fill (accent button, live badge):
+   * a gray outline muddies the color, so use a translucent white edge instead. */
+  .badge-count-on-color {
+    border-color: var(--theme-badge-white-subtle);
+  }
+
+  /* Warning-toned count (corruption totals): a translucent amber FILL turns
+   * muddy brown over dark card surfaces and an amber border reads worse, so the
+   * chip keeps the standard neutral surface + gray border and the warning tone
+   * lives in the numeral alone. Compose with a neutral Badge:
+   * <Badge variant="neutral" className="badge-count badge-count-warning">. */
+  .themed-badge.status-badge-neutral.badge-count.badge-count-warning,
+  .badge-count-warning {
+    color: var(--theme-warning-text);
+  }
+
+  /* Live status pill — shared green fill so DateRangePicker and TimeFilter
+   * do not each hand-roll the same static inline style for the active-event badge.
+   * Takes the solid .status-badge-success pair rather than a translucent wash of its own text
+   * color: a wash can only ever eat into the contrast the green already has on the card, and in
+   * the dark themes no alpha reaches 4.5:1 (even 0% is 4.83). */
+  .live-badge {
+    background-color: var(--theme-success-bg);
+    color: var(--theme-success-text);
+  }
+}

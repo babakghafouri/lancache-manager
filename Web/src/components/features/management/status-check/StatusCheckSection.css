@@ -1,0 +1,713 @@
+/* Status Check tab (Management > Status Check) - co-located styles.
+   Only what Tailwind utilities + theme tokens can't express lives here:
+   the hero status glyph and the resolution ribbon (the tab's signature element). */
+
+/* Hero status glyph - icon-in-rounded-box, colored by overall verdict. */
+.status-check-glyph {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--theme-border-radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* On mobile the header stacks and the glyph sits beside full-width text, so a
+   smaller box keeps it proportionate rather than reading oversized. */
+@media (max-width: 639.98px) {
+  .status-check-glyph {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+
+.status-check-glyph--success {
+  background-color: var(--theme-success-bg);
+  color: var(--theme-success);
+}
+
+.status-check-glyph--warning {
+  background-color: var(--theme-warning-bg);
+  color: var(--theme-warning);
+}
+
+.status-check-glyph--error {
+  background-color: var(--theme-error-bg);
+  color: var(--theme-error);
+}
+
+.status-check-glyph--info {
+  background-color: var(--theme-info-bg);
+  color: var(--theme-info);
+}
+
+.status-check-glyph--neutral {
+  background-color: var(--theme-bg-tertiary);
+  color: var(--theme-text-secondary);
+}
+
+/* Breakdown under the verdict: one row per kind of trouble, a shared .status-dot, a count and a
+   few example chips (+N more). */
+.status-check-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.status-check-breakdown-count {
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+.status-check-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.status-check-chip {
+  font-size: var(--font-size-xs);
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--theme-border-radius-sm);
+  background-color: var(--theme-bg-tertiary);
+  color: var(--theme-text-secondary);
+  white-space: nowrap;
+}
+
+.status-check-chip--more {
+  background-color: transparent;
+  color: var(--theme-text-muted);
+}
+
+/* Per-domain status tag - a compact verdict on each row so the IP list never
+   has to be reprinted per row. */
+.status-check-tag {
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  padding: 0.05rem 0.4rem;
+  border-radius: var(--theme-border-radius-sm);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.status-check-tag--wrong {
+  background-color: var(--theme-warning-bg);
+  color: var(--theme-warning-text);
+}
+
+.status-check-tag--none {
+  background-color: var(--theme-error-bg);
+  color: var(--theme-error-text);
+}
+
+.status-check-tag--unverified {
+  background-color: var(--theme-info-bg);
+  color: var(--theme-info-text);
+}
+
+/* Deliberately black-holed answer (0.0.0.0/::) - benign and quiet, never alarm-colored. */
+.status-check-tag--blocked {
+  background-color: transparent;
+  border: 1px solid var(--theme-border-primary);
+  color: var(--theme-text-secondary);
+}
+
+/* Expected cache IPs, shown ONCE at the top of an expanded service. */
+.status-check-service-expected {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+  margin-bottom: 0.5rem;
+}
+
+/* When a failing name joined the domain list (row) and what to do about it (service). Sentences
+   the user reads and acts on, so they stay at the base size and a readable line length. */
+.status-check-domain-note {
+  max-width: 70ch;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+}
+
+/* Ad hoc public-edge protocol probe under a test-a-domain result. */
+.status-check-test-probe {
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+}
+
+.status-check-test-probe-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Resolution ribbon: one segment per service. During a sweep the segments fill
+   in live from StatusCheckProgress events - the ribbon IS the progress bar. */
+.status-check-ribbon {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  /* Clearance for the segments' expanded hit area (::before below). */
+  padding: 13px 0;
+}
+
+.status-check-ribbon-segment-wrap {
+  flex: 1 1 0;
+  min-width: 6px;
+}
+
+.status-check-ribbon-segment {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--theme-border-radius-sm);
+  background-color: var(--theme-bg-tertiary);
+  cursor: pointer;
+  transition:
+    background-color 0.3s ease,
+    opacity 0.15s ease;
+}
+
+/* Expand the vertical hit area to ~44px without growing the visual strip. */
+.status-check-ribbon-segment::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -13px;
+  bottom: -13px;
+}
+
+.status-check-ribbon-segment:disabled {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .status-check-ribbon-segment:not(:disabled):hover {
+    opacity: 0.8;
+  }
+}
+
+.status-check-ribbon-segment--resolved {
+  background-color: var(--theme-success);
+}
+
+.status-check-ribbon-segment--partial {
+  background-color: var(--theme-warning);
+}
+
+.status-check-ribbon-segment--unresolved {
+  background-color: var(--theme-error);
+}
+
+.status-check-ribbon-segment--pending {
+  background-color: var(--theme-bg-tertiary);
+}
+
+.status-check-ribbon-segment--disabled {
+  background-color: var(--theme-bg-tertiary);
+}
+
+/* Resolving but nothing to verify against (v1.3) - info tone, never error red. */
+.status-check-ribbon-segment--unverified {
+  background-color: var(--theme-info);
+}
+
+.status-check-ribbon-segment--scanned {
+  background-color: var(--theme-accent);
+}
+
+.status-check-ribbon-segment--scanning {
+  background-color: var(--theme-accent-subtle);
+  animation: opacityPulse 1.2s ease-in-out infinite;
+}
+
+/* Mobile: tappable blocks in a grid, so every segment keeps a >=44px hit target even with
+   dozens of services, and a wrapped last row keeps the column width instead of stretching its
+   few segments across the card. auto-fit lets a short list fill the row. */
+@media (max-width: 639.98px) {
+  .status-check-ribbon {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    gap: 4px;
+    padding: 10px 0;
+  }
+
+  .status-check-ribbon-segment-wrap {
+    min-width: 0;
+  }
+
+  .status-check-ribbon-segment {
+    height: 24px;
+  }
+
+  .status-check-ribbon-segment::before {
+    top: -10px;
+    bottom: -10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-check-ribbon-segment {
+    transition: none;
+  }
+
+  .status-check-ribbon-segment--scanning {
+    animation: none;
+  }
+}
+
+/* [status indicator + title/subtitle] ........ [resolver picker] [Run Check]
+ * Indicator sits left of the status lines, vertically centered with them. When the lead would
+ * drop under 26rem, the actions wrap to their own row at the right instead of squeezing it. */
+.status-check-verdict-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.25rem;
+}
+
+.status-check-verdict-lead {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 26rem;
+}
+
+.status-check-verdict-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* The answer is the card's heading; its scope note sits in the help icon right after the last
+   word, so on a phone the icon follows the text instead of the card's far edge. */
+.status-check-verdict-title {
+  min-width: 0;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.status-check-verdict-title > .status-check-verdict-line {
+  display: inline;
+}
+
+/* A line that ends in its help icon. The icon's keyboard focus outline is 2px wide at a 2px offset
+   (buttons.css button:focus-visible), so it reaches 4px past the icon; an 8px gap keeps that
+   outline 4px clear of the last word. */
+.status-check-help-line > .help-popover-trigger {
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+
+/* What the user should do, under the line that says what happened. */
+.status-check-todo {
+  margin: 0.25rem 0 0;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-primary);
+  line-height: 1.4;
+}
+
+.status-check-verdict-line {
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  /* Even lines, so a phone-width Chinese verdict does not end on a lone measure word. */
+  text-wrap: balance;
+}
+
+/* One quiet line under a heading: how the check ran, what is being checked, or why. 13px, not
+   the house 11px .mgmt-row__meta line: these lines carry the run's answer under the page's main
+   verdict, so they read at the size of the card's body text. */
+.status-check-verdict-sub {
+  margin: 0.125rem 0 0;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+  line-height: 1.4;
+}
+
+.status-check-verdict-hint {
+  margin: 0.25rem 0 0;
+  font-size: var(--font-size-md);
+  color: var(--theme-text-secondary);
+}
+
+.status-check-verdict-warning {
+  margin: 0.25rem 0 0;
+  font-size: var(--font-size-md);
+  color: var(--theme-warning-text);
+}
+
+.status-check-verdict-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* A card's closing band, set off by space: recent downloads in the verdict card, and where the
+   domain list came from in the Test a domain card. */
+.status-check-content-summary,
+.status-check-test-footer {
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+}
+
+/* The 8px gap keeps the help icon's 4px focus outline clear of the heading, as on every other
+   help line on this page. */
+.status-check-content-summary-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status-check-content-summary-head h4,
+.status-check-content-group-head h4 {
+  color: var(--theme-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.status-check-content-summary-head p,
+.status-check-content-group-head p {
+  margin-top: 0.125rem;
+  color: var(--theme-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+/* The scan's two facts, one per line inside the heading's popover. */
+.status-check-scan-facts > p + p {
+  margin-top: 0.375rem;
+}
+/* Every state is one line now, so no reserved height: the line sits right under its heading. */
+.status-check-content-state {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  color: var(--theme-text-secondary);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
+}
+
+/* The counts wrap as whole "number word" pairs, never between a number and its word. */
+.status-check-content-counts {
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.status-check-content-count {
+  white-space: nowrap;
+  color: var(--theme-text-secondary);
+}
+
+/* The number's color comes from a .text-themed-* class on it: primary, or its tone. */
+.status-check-content-count strong {
+  font-weight: 600;
+}
+
+/* Path-level evidence sits after the DNS rows inside an existing service
+   accordion. Space creates hierarchy without nesting another card surface. */
+.status-check-content-group {
+  min-width: 0;
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+}
+
+.status-check-content-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.status-check-content-group-head > div {
+  min-width: 0;
+}
+
+.status-check-content-path-count {
+  flex-shrink: 0;
+  color: var(--theme-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.status-check-content-varies {
+  margin-top: 0.625rem;
+  color: var(--theme-warning-text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+/* The rows live inside a shared .mgmt-list well, which provides the frame and
+   the hairline dividers; each row only needs its inner padding. */
+.status-check-content-rows {
+  margin-top: 0.625rem;
+}
+
+.status-check-content-row {
+  min-width: 0;
+  padding: 0.875rem 0.75rem;
+}
+
+/* One DNS domain result inside the per-service .mgmt-list well. */
+.status-check-domain-item {
+  padding: 0.625rem 0.75rem;
+}
+
+/* Per-domain check lines: one row per independent check (DNS / heartbeat / HTTP-HTTPS),
+   each with its own pass-fail glyph, small-caps label, and quiet detail. */
+.status-check-domain {
+  min-width: 0;
+}
+
+.status-check-domain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.status-check-domain-name {
+  font-size: var(--font-size-md);
+  color: var(--theme-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.status-check-checks {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.375rem;
+}
+
+.status-check-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+}
+
+.status-check-check-icon {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+}
+
+/* Type comes from the shared .caps-label .caps-label--sm primitive; only the
+   fixed-width column layout is bespoke. */
+.status-check-check-label {
+  flex-shrink: 0;
+  width: 5.75rem;
+  margin-top: 0.1rem;
+}
+
+.status-check-check-detail {
+  min-width: 0;
+  color: var(--theme-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.status-check-content-row-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.status-check-content-identity {
+  min-width: 0;
+}
+
+.status-check-content-host,
+.status-check-content-path,
+.status-check-content-edge-address {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.status-check-content-host {
+  display: block;
+  color: var(--theme-text-primary);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.status-check-content-path {
+  display: block;
+  max-width: 100%;
+  margin-top: 0.125rem;
+  color: var(--theme-text-secondary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.status-check-content-badges {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+.status-check-content-details {
+  display: grid;
+  gap: 0.2rem;
+  margin-top: 0.625rem;
+  color: var(--theme-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.status-check-content-edge-disclosure {
+  margin-top: 0.625rem;
+}
+
+.status-check-content-edge-toggle {
+  min-height: 2.75rem;
+}
+
+.status-check-content-edge-chevron {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.2s ease;
+}
+
+.status-check-content-edge-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.status-check-content-edge-list {
+  min-width: 0;
+  padding-top: 0.25rem;
+}
+
+.status-check-content-edge {
+  min-width: 0;
+  padding: 0.625rem 0 0.625rem 0.75rem;
+  border-left: 2px solid var(--theme-border-primary);
+}
+
+.status-check-content-edge + .status-check-content-edge {
+  margin-top: 0.375rem;
+}
+
+.status-check-content-edge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  margin-bottom: 0.375rem;
+}
+
+.status-check-content-edge-address {
+  min-width: 0;
+  color: var(--theme-text-primary);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+.status-check-content-protocol-outcome {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.125rem 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.status-check-content-protocol-label {
+  color: var(--theme-text-primary);
+  font-weight: 600;
+}
+
+.status-check-content-protocol-result,
+.status-check-content-no-edges {
+  min-width: 0;
+  color: var(--theme-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.status-check-content-no-edges {
+  margin-top: 0.625rem;
+  font-size: var(--font-size-sm);
+}
+
+@media (max-width: 639.98px) {
+  .status-check-content-row-head,
+  .status-check-content-group-head {
+    flex-direction: column;
+  }
+
+  .status-check-content-badges {
+    justify-content: flex-start;
+  }
+
+  .status-check-content-edge-toggle {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-check-content-edge-chevron {
+    transition: none;
+  }
+}
+
+/* Phone: the actions column kept its full width beside the verdict copy, leaving the headline
+   about a third of the card and wrapping it over five lines. Stack the two, and give the page's
+   one main action the card's width, as the device card's Check again already has. */
+@media (max-width: 639.98px) {
+  .status-check-verdict-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.875rem;
+  }
+
+  /* In the column the 26rem basis would turn into a height. */
+  .status-check-verdict-lead {
+    flex: 0 0 auto;
+  }
+
+  /* The picker's row first, then Run Check across the card's width. */
+  .status-check-verdict-actions {
+    flex-wrap: wrap;
+    gap: 0.625rem;
+  }
+
+  .status-check-verdict-actions > * {
+    flex: 1 0 100%;
+  }
+
+  /* The picker's label and the picker are a .cluster: they share a row while the picker keeps
+     12rem, and below that the picker wraps under its label. Its segments split the row evenly. */
+  .status-check-verdict-actions .segmented-control-container {
+    flex: 1 1 12rem;
+    min-width: 0;
+  }
+
+  .status-check-verdict-actions .segmented-control-slot,
+  .status-check-verdict-actions .segmented-control-button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

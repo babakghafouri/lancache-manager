@@ -1,0 +1,333 @@
+/* Condensed notification strip: a full-bleed thin line under the navigation, one status-colored
+   segment per compacted service, with a floating panel revealing the real cards.
+
+   The panel lies over the page directly under the line, on its own copy of the bar's surface,
+   so opening and closing it never moves the full-size cards or the page below. Closing retains
+   the panel for its transform and opacity exit, then unmounts it. Reduced motion and loss of all
+   segments remove the panel immediately.
+
+   Each segment's color comes from its shared `notification-status--*` class
+   (styles/utilities/animations.css). Every other class here is self-contained (no shared
+   progress-track classes): same-specificity rules in different bundles resolve by chunk order,
+   which differs between dev and prod. */
+
+/* An invisible gap under the line holds the part of the pointer target that reaches below it: the
+   target reaches 1.375rem under the line (2.25rem for touch) and the first full card's close and
+   cancel buttons sit 1rem under the strip (the card list's py-2 plus the card's p-2), so the gap is
+   the difference and the target ends where those buttons begin. The line itself does not change,
+   and the floating panel still opens directly under it (top: 100% of this box). */
+.condensed-strip {
+  position: relative;
+  width: 100%;
+  margin-bottom: 0.375rem;
+}
+
+/* The bar paints its background and bottom border around everything inside it, so when the line
+   is all the bar holds, a margin on the line would show as a band under it. The gap moves outside
+   the bar's box there, where nothing draws. */
+.condensed-strip:last-child {
+  margin-bottom: 0;
+}
+
+div:has(> .condensed-strip:last-child) {
+  margin-bottom: 0.375rem;
+}
+
+/* The line's own goodbye: when the last compacted notification goes away, the strip keeps
+   rendering its final segments for one beat and fades them out, instead of blinking off in a
+   single frame. A ghost line should not glow or take clicks. */
+.condensed-strip.is-vanishing .condensed-strip-line {
+  animation: condensedStripLineOut 0.4s cubic-bezier(0.33, 1, 0.68, 1) forwards;
+  pointer-events: none;
+}
+
+.condensed-strip.is-vanishing .condensed-strip-glow {
+  opacity: 0;
+}
+
+@keyframes condensedStripLineOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.condensed-strip-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* The line hugs the navigation edge with zero layout padding, so the pointer target is an
+   invisible absolutely-positioned overlay instead. For a mouse it is unchanged: the 22px below
+   plus the 2.5px line meet the 24px minimum target even where the navigation paints over the
+   upward part (below 768px it sits above the bar), and hovering or clicking it opens the panel
+   as before. While the panel is open the target retracts, so it never covers the first revealed
+   card. */
+.condensed-strip-line::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem 0 -1.375rem 0;
+}
+
+.condensed-strip-line[aria-expanded='true']::after {
+  inset: -0.25rem 0 -0.25rem 0;
+}
+
+/* Touch pointers need a finger-sized target. The navigation tabs sit directly above the line, so
+   the zone no longer reaches up over them: it reaches 2.25rem down, into the wider gap below.
+   While the panel is open the zone retracts so the first revealed card keeps its own taps;
+   closing needs no big target of its own, because any tap outside the panel closes it. */
+@media (pointer: coarse) {
+  .condensed-strip {
+    margin-bottom: 1.25rem;
+  }
+
+  div:has(> .condensed-strip:last-child) {
+    margin-bottom: 1.25rem;
+  }
+
+  .condensed-strip-line::after {
+    inset: 0 0 -2.25rem 0;
+  }
+
+  .condensed-strip-line[aria-expanded='true']::after {
+    inset: 0 0 -0.375rem 0;
+  }
+}
+
+.condensed-strip-line:focus-visible {
+  outline: 2px solid var(--theme-info);
+  outline-offset: 2px;
+}
+
+/* Side-by-side status segments with a hairline seam between adjacent services. */
+.condensed-strip-segments {
+  display: flex;
+  width: 100%;
+  gap: 1px;
+}
+
+/* Edge-to-edge line: square corners and a low profile. Each segment wears its own status color;
+   the unfilled part is the same color dimmed by the ::before underlay, so a finished run reads
+   as one solid color, never a neutral track gray. */
+.condensed-strip-seg {
+  position: relative;
+  flex: 1 1 0%;
+  height: 0.15625rem;
+  overflow: hidden;
+}
+
+.condensed-strip-seg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--notification-status-color);
+  opacity: 0.25;
+}
+
+/* display: block matters: width/height are ignored on an inline span, which leaves only the
+   dimmed underlay visible and the line looking washed out. position keeps it above ::before. */
+.condensed-strip-fill {
+  display: block;
+  position: relative;
+  height: 100%;
+  width: var(--seg-fill, 100%);
+  background: var(--notification-status-color);
+  transition: width 0.3s ease-out;
+}
+
+/* Indeterminate: a bright band sweeping the dimmed track while a run reports no numeric
+   progress. A keyframe, not a transition: churn rewrites segment styles every tick and a
+   retargeted transition restarts from its interpolated state, but keyframes hold. */
+.condensed-strip-sweep {
+  display: block;
+  position: relative;
+  height: 100%;
+  width: 40%;
+  background: var(--notification-status-color);
+  animation: condensedStripSweep 1.4s ease-in-out infinite;
+}
+
+@keyframes condensedStripSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+/* One segment's goodbye while others stay: it fades and hands its width to its neighbors in
+   the same motion (flex-grow is what the survivors divide the line by), instead of blinking
+   off and snapping them wider. Same duration and curve as the whole-line fade. The compound
+   selector outranks the pulse, so a leaving live segment stops breathing and just goes. */
+.condensed-strip-seg.is-exiting,
+.condensed-strip-glow-seg.is-exiting {
+  animation: condensedStripSegOut 0.4s cubic-bezier(0.33, 1, 0.68, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes condensedStripSegOut {
+  from {
+    flex-grow: 1;
+    opacity: 1;
+  }
+  to {
+    flex-grow: 0;
+    opacity: 0;
+  }
+}
+
+/* While an operation is ongoing its segment breathes softly; terminal segments hold steady. */
+@keyframes condensedStripPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.condensed-strip-seg-live {
+  animation: condensedStripPulse 2.2s ease-in-out infinite;
+}
+
+/* The glow is a dedicated row of per-segment panels, one per segment so the light lands under the
+   segment that emits it.
+
+   The light is painted as a background gradient, NOT a blurred box-shadow. A shadow's ink is laid
+   outside the caster's own box, so containing it depends on the browser clipping it correctly, and
+   that clipping is unreliable in Chromium: the reference box is computed to include the shadow's
+   own boundaries, so an opacity recomposite (this band fades in and out) can leave the shadow
+   unclipped and it blooms in every direction, upward over the line as well as down. The symptom is
+   a thin line intermittently rendering as a fat colored slab. A gradient background cannot do
+   that at all, because a background is painted inside the element's own box by definition. There
+   is no clip to fail, so there is no recomposite that can change the painted height.
+
+   The band keeps overflow: hidden and adds contain: paint as a second guarantee that nothing a
+   descendant paints can ever land outside these bounds. */
+.condensed-strip-glow {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 1.25rem;
+  display: flex;
+  gap: 1px;
+  pointer-events: none;
+  overflow: hidden;
+  contain: paint;
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+
+/* Light falling away from the line: full tone flush against the band's top edge, fading out well
+   before the band's bottom so the falloff reads as glow rather than as a second bar. */
+.condensed-strip-glow-seg {
+  flex: 1 1 0%;
+  height: 100%;
+  background: linear-gradient(to bottom, var(--notification-status-glow), transparent 60%);
+}
+
+/* The open panel floats directly under the line, over the band the glow paints into. The open
+   state suppresses the glow: its job is hinting that the line expands, and that is answered
+   once the panel is open. */
+.condensed-strip-line[aria-expanded='true'] .condensed-strip-glow {
+  opacity: 0;
+}
+
+.condensed-strip-line:focus-visible .condensed-strip-glow {
+  opacity: 1;
+}
+
+/* The revealed cards float over the page directly under the line, so opening never moves the
+   full-size cards or the page below. The panel therefore carries its own copy of the bar's
+   surface (background, bottom border, small shadow), and sits above the page content inside the
+   sticky bar. Its height is bounded by the scroll area the bar wraps the cards in. */
+.condensed-strip-panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  padding-top: 0.375rem;
+  background: var(--theme-nav-bg);
+  border-bottom: 1px solid var(--theme-nav-border);
+  box-shadow: 0 1px 2px 0 var(--theme-shadow-black);
+  /* House motion at dropdown speed, unfolding DOWNWARD: scaleY from the pinned top edge, so
+     no frame of the animation can place any part of the panel above the line it hangs from
+     (a translate-from-above entrance poked over the line into the navigation as it landed).
+     Keyframes rather than transitions: churn rewrites styles every tick and a retargeted
+     transition restarts from its interpolated state, but keyframes hold. */
+  transform-origin: top center;
+  /* The panel is a tall block of text and progress bars, and scaling one re-rasterizes the
+     whole subtree every frame unless it gets its own layer. That cost is what turns a stack of
+     several running notifications into a stutter, so the hint stays on for both directions; it
+     costs nothing at rest because the panel only exists while open or closing. */
+  will-change: transform, opacity;
+  animation: condensedStripPanelIn 0.22s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* Dark themes draw no shadow: the panel keeps the bar's fill and bottom border, which already
+   set it apart from the page. */
+[data-theme='dark'] .condensed-strip-panel {
+  box-shadow: none;
+}
+
+@keyframes condensedStripPanelIn {
+  from {
+    opacity: 0;
+    transform: scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+/* Closing collapses the panel INTO the line it hangs from - scaling down from the pinned top
+   edge while sliding up the last few pixels. Deeper and quicker than the entrance, because an
+   exit the eye has to hunt for is worse than no exit at all. Transform and opacity only.
+   Pointer events stop at once, since the pointer has already left. */
+.condensed-strip-panel.is-closing {
+  pointer-events: none;
+  animation: condensedStripPanelOut 0.13s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes condensedStripPanelOut {
+  from {
+    opacity: 1;
+    transform: scaleY(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scaleY(0.88) translateY(-6px);
+  }
+}
+
+/* Reduced motion: no entrance motion, no sweep, no pulse; the glow still appears on
+   hover/focus, just without the fade. The exit fade is skipped in the component itself, which
+   keeps the instant unmount rather than holding a still panel for the exit's duration. */
+@media (prefers-reduced-motion: reduce) {
+  .condensed-strip-panel,
+  .condensed-strip.is-vanishing .condensed-strip-line,
+  .condensed-strip-seg.is-exiting,
+  .condensed-strip-glow-seg.is-exiting,
+  .condensed-strip-sweep,
+  .condensed-strip-seg-live,
+  .condensed-strip-glow,
+  .condensed-strip-fill {
+    transition: none;
+    animation: none;
+  }
+}

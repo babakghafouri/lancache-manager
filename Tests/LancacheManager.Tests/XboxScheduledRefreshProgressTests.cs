@@ -1,0 +1,1286 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using LancacheManager.Core.Interfaces;
+using LancacheManager.Core.Services;
+using LancacheManager.Hubs;
+using LancacheManager.Infrastructure.Data;
+using LancacheManager.Infrastructure.Services;
+using LancacheManager.Infrastructure.Utilities;
+using LancacheManager.Models;
+using LancacheManager.Middleware;
+using LancacheManager.Security;
+using LancacheManager.Core.Services.Xbox;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace LancacheManager.Tests;
+
+/// <summary>
+/// Proves the scheduled Xbox catalog refresh owns a tracked operation and drives the universal bar:
+/// <see cref="XboxCatalogMappingService.RefreshNowAsync"/> registers exactly one tracker op, emits
+/// operationId-scoped lifecycle events with non-decreasing percent, and finishes with exactly one
+/// terminal event. It also proves visibility lives on the operation's notice: a run under Silent still
+/// emits every lifecycle event (never transport suppression) and is drawn as a background row.
+/// The run executes with no authenticated session, no daemon, and an empty database, so it takes the
+/// signed-out branch: started plus a terminal that names the skip rather than a completed refresh.
+/// </summary>
+[Collection(nameof(DownloadsEndedEventCollection))]
+public partial class XboxScheduledRefreshProgressTests
+{
+    [Fact]
+    public async Task ScheduledRefresh_RegistersSingleTrackerOp_EmitsMonotonicProgress_AndOneTerminalAsync()
+    {
+        using var harness = new Harness();
+
+        var terminalCount = 0;
+        // The tracker starts the terminal notification as fire-and-forget and only invokes its
+        // OperationTerminal subscribers several statements later, so the recorded notification can
+        // land first and leave this counter at zero. Wait on the signal this test actually asserts
+        // on as well, or the assert below races the handler.
+        var trackerTerminal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Tracker.OperationTerminal += info =>
+        {
+            if (info.Type == OperationType.XboxMapping)
+            {
+                Interlocked.Increment(ref terminalCount);
+                trackerTerminal.TrySetResult();
+            }
+        };
+
+        await harness.Service.RefreshNowAsync();
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await trackerTerminal.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var events = harness.Notifications.XboxLifecycleEvents();
+
+        // Exactly one tracker op: every event carries the same non-empty operationId, and the tracker
+        // fired its terminal exactly once for this type.
+        var operationIds = events.Select(e => e.OperationId).Distinct().ToList();
+        Assert.Single(operationIds);
+        Assert.NotEqual(Guid.Empty, operationIds[0]);
+        Assert.Equal(1, Volatile.Read(ref terminalCount));
+
+        // At least one running progress tick and a single terminal.
+        Assert.Contains(events, e => !e.IsTerminal);
+        var terminals = events.Where(e => e.IsTerminal).ToList();
+        Assert.Single(terminals);
+
+        // Percent is non-decreasing across the emitted sequence.
+        var percents = events.Select(e => e.PercentComplete).ToList();
+        for (var i = 1; i < percents.Count; i++)
+        {
+            Assert.True(percents[i] >= percents[i - 1],
+                $"percent regressed: {percents[i - 1]} -> {percents[i]}");
+        }
+
+        // The harness runs signed out, so this run had nothing to read and terminates as Skipped
+        // with no work claimed. Success stays true because nothing went wrong.
+        var terminal = terminals[0];
+        Assert.True(terminal.Success);
+        Assert.Equal(OperationStatus.Skipped, terminal.Status);
+        Assert.Equal(0.0, terminal.PercentComplete);
+
+        // A REST refresh passes no notice, so it builds a manual one in the default Manual mode: a card.
+        var notice = harness.Tracker.GetOperation(operationIds[0])!.Notice!;
+        Assert.Equal(NotificationMode.Manual, notice.Mode);
+        Assert.Equal(RunTrigger.Manual, notice.Trigger);
+        Assert.Equal(RunVisibility.Card, harness.Tracker.GetRuns().Runs.Single(run => run.OperationId == operationIds[0]).Visibility);
+
+        // The op reached a terminal state (nothing left active for this type).
+        Assert.Empty(harness.Tracker.GetActiveOperations(OperationType.XboxMapping));
+    }
+
+    [Fact]
+    public async Task ScheduledRefresh_Silent_StillEmitsLifecycle_AsABackgroundRowAsync()
+    {
+        using var harness = new Harness();
+
+        // Under Silent the run must not draw a card, but its events still emit.
+        harness.Service.SetNotificationMode(NotificationMode.Silent);
+
+        await harness.Service.RefreshNowAsync();
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var events = harness.Notifications.XboxLifecycleEvents();
+
+        Assert.True(events.Count >= 2, "lifecycle events must always emit, even when silent");
+        Assert.Contains(events, e => e.IsTerminal);
+        var terminal = events.Single(e => e.IsTerminal);
+        Assert.Equal(RunVisibility.Background,
+            harness.Tracker.GetRuns().Runs.Single(run => run.OperationId == terminal.OperationId).Visibility);
+
+        // The terminal still reports success (display gating never changes the outcome).
+        Assert.True(terminal.Success);
+    }
+
+    [Theory]
+    [InlineData(RunTrigger.Scheduled)]
+    [InlineData(RunTrigger.Startup)]
+    [InlineData(RunTrigger.RunAll)]
+    public async Task ScheduledRefresh_RegistersTheNoticeItWasAdmittedWithAsync(RunTrigger trigger)
+    {
+        using var harness = new Harness();
+        var admitted = new RunNotice(NotificationMode.Manual, trigger);
+
+        await harness.Service.RefreshNowAsync(CancellationToken.None, trigger, admitted);
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var terminal = harness.Notifications.XboxLifecycleEvents().Single(e => e.IsTerminal);
+        Assert.Same(admitted, harness.Tracker.GetOperation(terminal.OperationId)!.Notice);
+    }
+
+    [Theory]
+    [InlineData(NotificationMode.All, RunVisibility.Card)]
+    [InlineData(NotificationMode.Manual, RunVisibility.Card)]
+    [InlineData(NotificationMode.Silent, RunVisibility.Background)]
+    [InlineData(NotificationMode.Hidden, RunVisibility.Hidden)]
+    public async Task SignInRun_RegistersAFreshManualNoticeInTheScheduleModeAsync(NotificationMode mode, RunVisibility visibility)
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"shared-refresh"}""",
+            CompleteHarvest = true
+        };
+        using var harness = new Harness(authHandler: auth);
+
+        // The last scheduled refresh ran with a different notice; the sign-in must not inherit it.
+        var scheduled = new RunNotice(NotificationMode.Hidden, RunTrigger.Scheduled);
+        await harness.Service.RefreshNowAsync(CancellationToken.None, RunTrigger.Scheduled, scheduled);
+        harness.Service.SetNotificationMode(mode);
+
+        await harness.Service.StartLoginAsync();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+
+        var started = Assert.IsType<ScheduledRunStartedEvent>(
+            harness.Notifications.EventsFor(SignalREvents.XboxMappingStarted).Last());
+        var notice = harness.Tracker.GetOperation(started.OperationId)!.Notice!;
+        Assert.NotSame(scheduled, notice);
+        Assert.Equal(mode, notice.Mode);
+        Assert.Equal(RunTrigger.Manual, notice.Trigger);
+        Assert.Equal(visibility,
+            harness.Tracker.GetRuns().Runs.Single(run => run.OperationId == started.OperationId).Visibility);
+    }
+
+    [Fact]
+    public async Task ScheduledRefresh_SignedOut_ReportsSkippedStageKeyAsync()
+    {
+        using var harness = new Harness();
+
+        // No manager MSA session and no daemon: there is no catalog to read, so the run must say so
+        // instead of walking the pipeline and finishing on the ordinary "completed" stage key.
+        await harness.Service.RefreshNowAsync();
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var events = harness.Notifications.XboxLifecycleEvents();
+        var terminal = events.Single(e => e.IsTerminal);
+
+        Assert.Equal("signalr.xboxMapping.skippedNotSignedIn", terminal.StageKey);
+        Assert.NotEqual("signalr.xboxMapping.completed", terminal.StageKey);
+
+        // The wire status has to say it too. The stage key alone still left status "completed" on
+        // the frame, so a run that read nothing announced itself as a finished one.
+        Assert.Equal(OperationStatus.Skipped, terminal.Status);
+
+        // Nothing happened, so nothing is claimed: no fabricated 100%.
+        Assert.Equal(0d, terminal.PercentComplete);
+
+        // The collection stages never ran, so started is the only non-terminal event.
+        Assert.Single(events, e => !e.IsTerminal);
+    }
+
+    [Fact]
+    public void PostAuthenticationMapping_UsesTheSharedRefreshGate()
+    {
+        var source = ReadLoginSource();
+
+        var reporterIndex = source.IndexOf(
+            "reporter = new MappingOperationReporter(",
+            StringComparison.Ordinal);
+        var pollMethodIndex = source.IndexOf(
+            "private async Task RunLoginPollAsync",
+            StringComparison.Ordinal);
+        var waitIndex = source.IndexOf(
+            "await _refreshGate.WaitAsync(attempt.Token)",
+            StringComparison.Ordinal);
+        var pollIndex = source.IndexOf(
+            "await _authClient.PollForTokenAsync(deviceCode, login.ExpiresAtUtc, attempt.Token)",
+            StringComparison.Ordinal);
+        var harvestIndex = source.IndexOf(
+            "var account = await _authClient.AuthenticateAccountAsync(",
+            StringComparison.Ordinal);
+        var startIndex = source.IndexOf(
+            "await reporter.StartAsync(CreateXboxMappingContext(), login: login)",
+            StringComparison.Ordinal);
+        var releaseIndex = source.IndexOf(
+            "_refreshGate.Release();",
+            StringComparison.Ordinal);
+        var logoutIndex = source.IndexOf(
+            "public async Task LogoutAsync(IntegrationCaller? caller = null)",
+            StringComparison.Ordinal);
+
+        Assert.True(reporterIndex >= 0, "the sign-in must own a mapping reporter");
+        Assert.True(pollMethodIndex > reporterIndex,
+            "the reporter must be built in StartLoginAsync, so one operation id covers the whole sign-in");
+        Assert.True(waitIndex > pollMethodIndex, "the sign-in must acquire the shared refresh gate");
+        Assert.True(pollIndex > waitIndex,
+            "the wait for approval must happen under the shared refresh gate");
+        Assert.True(harvestIndex > pollIndex,
+            "the Xbox authentication chain must follow device approval");
+        Assert.True(startIndex > harvestIndex,
+            "mapping must not start until the Xbox authentication chain succeeds");
+        Assert.True(releaseIndex > startIndex && releaseIndex < logoutIndex,
+            "the shared refresh gate must be acquired and released inside RunLoginPollAsync, or an early exit leaks it");
+    }
+
+    [Fact]
+    public void SignInCardCarriesTheWaitingStageKey()
+    {
+        // Waiting for device approval is authentication state, not a mapping lifecycle stage.
+        var source = ReadLoginSource();
+
+        Assert.DoesNotContain(
+            "reporter.StartAsync(CreateXboxMappingContext(), XboxAwaitingSignInStageKey",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "XboxAwaitingSignInStageKey = \"signalr.xbox.mapping.authenticating\"",
+            source,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AwaitingSignInMatchesTheScheduleRegistryLookup()
+    {
+        // ServiceScheduleRegistry looks this member up with these exact flags and drops it when the
+        // type is not an exact match. A field, a method or a bool? reads back as absent, and the row
+        // then says nothing at all rather than failing loudly.
+        var property = typeof(XboxCatalogMappingService).GetProperty(
+            "AwaitingSignIn",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+        Assert.NotNull(property);
+        Assert.Equal(typeof(bool), property!.PropertyType);
+
+        using var harness = new Harness();
+        Assert.False((bool)property.GetValue(harness.Service)!);
+
+        // The half the reflection check above cannot see: it pins the property against this test's
+        // own copy of the name, so editing the registry's literal instead would leave both green and
+        // the row silent. Pin the registry's own call site too, so the pair has to move together.
+        Assert.Contains(
+            "GetPropertyValue(service.GetType(), service, \"AwaitingSignIn\", typeof(bool))",
+            ReadScheduleRegistrySource(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LoginInProgress_StaysTrue_WhileThePollWaitsForApprovalAsync()
+    {
+        using var auth = new StubDeviceCodeHandler();
+        using var harness = new Harness(authHandler: auth);
+
+        await harness.Service.StartLoginAsync(null, caller: new IntegrationCaller(null, null, false));
+        await WaitForAsync(() => harness.Service.AwaitingSignIn);
+
+        // The device code is on screen and Microsoft has not been told anything yet. Nobody is signed
+        // in, so this pair is what a browser that lost its socket would read, and calling it dead would
+        // throw away a login the user is still completing.
+        var waiting = harness.Service.GetAuthStatus();
+        Assert.True(waiting.LoginInProgress);
+        Assert.False(waiting.IsAuthenticated);
+
+        harness.Service.CancelLogin();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+
+        var ended = harness.Service.GetAuthStatus();
+        Assert.False(ended.LoginInProgress);
+        Assert.False(ended.IsAuthenticated);
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingStarted));
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingProgress));
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingComplete));
+    }
+
+    [Fact]
+    public async Task LoginInProgress_StaysTrue_AfterApproval_WhileAwaitingSignInIsFalseAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"AT","refresh_token":"RT"}"""
+        };
+        using var harness = new Harness(authHandler: auth);
+
+        await harness.Service.StartLoginAsync();
+
+        // Approved, and now stuck in the catalog harvest. This is the stretch that made AwaitingSignIn
+        // useless as a "login alive" signal: it is false here, exactly as it is when no login runs at
+        // all, while the attempt is very much still working.
+        await auth.ChainReached.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(harness.Service.AwaitingSignIn);
+
+        var harvesting = harness.Service.GetAuthStatus();
+        Assert.True(harvesting.LoginInProgress);
+        Assert.False(harvesting.IsAuthenticated);
+
+        // Let the chain fail. Both flags now read false together, which is the only pair that means the
+        // attempt is over and did not work.
+        auth.ReleaseChain();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+
+        var failed = harness.Service.GetAuthStatus();
+        Assert.False(failed.LoginInProgress);
+        Assert.False(failed.IsAuthenticated);
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingStarted));
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingProgress));
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingComplete));
+    }
+
+    [Fact]
+    public async Task SupersededLogin_PreservesTheEarlierSavedLoginAndMakesTheReplacementActiveAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"new-refresh"}""",
+            CompleteHarvest = true,
+            HoldFirstAccountCheck = true
+        };
+        using var harness = new Harness(authHandler: auth);
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+        var other = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true, true);
+        using var signer = XblRequestSigner.CreateNew();
+        var key = signer.ExportPkcs8Base64();
+        harness.AuthStorage.SaveSavedLogin(owner.AccountId!.Value, new XboxAuthData { RefreshToken = "refresh-a", DeviceKeyPkcs8 = key });
+        harness.AuthStorage.SaveSavedLogin(other.AccountId!.Value, new XboxAuthData { RefreshToken = "refresh-b" });
+        var challenge = await harness.Service.StartLoginAsync(null, caller: owner);
+        await auth.FirstHarvestReached.WaitAsync(TimeSpan.FromSeconds(20));
+        var requests = auth.DeviceRequests;
+        var savedA = File.ReadAllBytes(Path.Combine(harness.AuthStorage.GetAuthDirectory(), "saved", $"{owner.AccountId:N}.json"));
+        await Assert.ThrowsAsync<ConflictException>(() => harness.Service.StartLoginAsync(null, caller: other));
+        Assert.Throws<ForbiddenException>(() => harness.Service.CancelLogin(other, challenge.AttemptId));
+        Assert.Equal(requests, auth.DeviceRequests);
+        Assert.Equal(savedA, File.ReadAllBytes(Path.Combine(harness.AuthStorage.GetAuthDirectory(), "saved", $"{owner.AccountId:N}.json")));
+        auth.ReleaseFirstHarvest();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        Assert.Equal(owner.AccountId, harness.AuthStorage.GetAuthData().OwnerAccountId);
+        Assert.Equal("new-refresh", harness.AuthStorage.GetAuthData().RefreshToken);
+        Assert.Equal(key, harness.AuthStorage.GetAuthData().DeviceKeyPkcs8);
+        Assert.Equal("refresh-b", harness.AuthStorage.GetSavedLogin(other.AccountId.Value).RefreshToken);
+    }
+
+    [Fact]
+    public async Task NullOwnerLogin_UpdatesOnlyTheSharedActiveLoginAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"shared-refresh"}""",
+            CompleteHarvest = true
+        };
+        using var harness = new Harness(authHandler: auth);
+        var account = Guid.NewGuid();
+
+        await harness.Service.StartLoginAsync();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+
+        var active = harness.AuthStorage.GetAuthData();
+        var saved = harness.AuthStorage.GetSavedLogin(account);
+
+        Assert.Null(active.OwnerAccountId);
+        Assert.Equal("shared-refresh", active.RefreshToken);
+        Assert.Null(saved.RefreshToken);
+        Assert.Null(saved.DeviceKeyPkcs8);
+        Assert.Single(harness.Notifications.EventsFor(SignalREvents.XboxMappingStarted));
+        Assert.Single(harness.Notifications.EventsFor(SignalREvents.XboxMappingComplete));
+    }
+
+    [Fact]
+    public async Task AccountLevelRefusalSendsTheStageKeyAndNoErrorStringAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"AT","refresh_token":"RT"}""",
+            ChainStatus = HttpStatusCode.Unauthorized,
+            ChainBody = """{"XErr":2148916238}"""
+        };
+        using var harness = new Harness(authHandler: auth);
+
+        await harness.Service.StartLoginAsync();
+        await auth.ChainReached.WaitAsync(TimeSpan.FromSeconds(20));
+        auth.ReleaseChain();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Count >= 2);
+
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingStarted));
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingProgress));
+        Assert.Empty(harness.Notifications.EventsFor(SignalREvents.XboxMappingComplete));
+
+        var authState = Assert.IsType<SignalRNotifications.XboxMappingAuthStateChanged>(
+            harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Last());
+        Assert.Equal(OperationStatus.Failed, authState.Status);
+        Assert.Equal("signalr.xbox.mapping.errors.childAccount", authState.StageKey);
+        Assert.Null(authState.Error);
+        Assert.Null(authState.Message);
+    }
+
+    [Fact]
+    public async Task AnXboxSignInWhoseDeviceCodeRunsOutSaysItExpiredAsync()
+    {
+        using var auth = new StubDeviceCodeHandler { DeviceCodeExpiresIn = 2 };
+        using var harness = new Harness(authHandler: auth);
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+
+        await harness.Service.StartLoginAsync(null, caller: owner);
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Count >= 2);
+
+        var authState = Assert.IsType<SignalRNotifications.XboxMappingAuthStateChanged>(
+            harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Last());
+        Assert.Equal(OperationStatus.Failed, authState.Status);
+        Assert.Equal("errors.integration.attemptExpired", authState.StageKey);
+    }
+
+    [Fact]
+    public async Task AnXboxSignInApprovedTooLateForItsCodeSaysItExpiredAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"new-refresh"}""",
+            CompleteHarvest = true,
+            HoldFirstAccountCheck = true,
+            DeviceCodeExpiresIn = 3
+        };
+        using var harness = new Harness(authHandler: auth);
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+
+        var challenge = await harness.Service.StartLoginAsync(null, caller: owner);
+        await auth.FirstHarvestReached.WaitAsync(TimeSpan.FromSeconds(20));
+        // Release only after the code's own limit has passed, so the harvest's next check finds the sign-in over.
+        while (DateTime.UtcNow <= challenge.ExpiresAtUtc.AddMilliseconds(200))
+        {
+            await Task.Delay(25);
+        }
+
+        auth.ReleaseFirstHarvest();
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Count >= 2);
+
+        var authState = Assert.IsType<SignalRNotifications.XboxMappingAuthStateChanged>(
+            harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Last());
+        Assert.Equal(OperationStatus.Failed, authState.Status);
+        Assert.Equal("errors.integration.attemptExpired", authState.StageKey);
+    }
+
+    [Fact]
+    public async Task AnXboxSignInWhoseCodeRunsOutAfterItsAccountIsSavedStaysSignedInAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"new-refresh"}""",
+            CompleteHarvest = true,
+            DeviceCodeExpiresIn = 3
+        };
+        using var harness = new Harness(authHandler: auth);
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+        var held = false;
+        var expiry = DateTime.MaxValue;
+        // The first event after the account is saved is held until the code's limit has passed, as a slow client
+        // connection holds it in production.
+        harness.Notifications.OnNotify = _ =>
+        {
+            if (!held && harness.Service.IsAuthenticated)
+            {
+                held = true;
+                while (DateTime.UtcNow <= expiry.AddMilliseconds(300))
+                {
+                    Thread.Sleep(25);
+                }
+            }
+        };
+
+        var challenge = await harness.Service.StartLoginAsync(null, caller: owner);
+        expiry = challenge.ExpiresAtUtc;
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Count >= 2);
+
+        var authState = Assert.IsType<SignalRNotifications.XboxMappingAuthStateChanged>(
+            harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Last());
+        Assert.Equal(OperationStatus.Completed, authState.Status);
+        Assert.True(harness.Service.IsAuthenticated);
+    }
+
+    [Fact]
+    public async Task TheEndOfAnXboxSignInIsSentAfterItsStatusEndsAsync()
+    {
+        using var auth = new StubDeviceCodeHandler { DeviceCodeExpiresIn = 2 };
+        using var harness = new Harness(authHandler: auth);
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+        var seen = new ConcurrentQueue<bool>();
+        harness.Notifications.OnNotify = name =>
+        {
+            if (name == SignalREvents.XboxMappingAuthStateChanged)
+            {
+                seen.Enqueue(harness.Service.GetAuthStatus().LoginInProgress);
+            }
+        };
+
+        await harness.Service.StartLoginAsync(null, caller: owner);
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Count >= 2);
+
+        Assert.False(seen.Last());
+    }
+
+    [Fact]
+    public async Task AnXboxSignInsEndingIsReadableByItsAttemptIdWhenItsEventIsSentAsync()
+    {
+        using var auth = new StubDeviceCodeHandler { DeviceCodeExpiresIn = 2 };
+        using var harness = new Harness(authHandler: auth);
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+        var attempt = Guid.NewGuid();
+        var endings = new ConcurrentQueue<IntegrationLoginEnding?>();
+        harness.Notifications.OnNotify = name =>
+        {
+            if (name == SignalREvents.XboxMappingAuthStateChanged)
+            {
+                endings.Enqueue(harness.Service.GetAuthStatus(owner, attempt).LoginEnding);
+            }
+        };
+
+        await harness.Service.StartLoginAsync(null, caller: owner, attemptId: attempt);
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+        await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged).Count >= 2);
+
+        Assert.Null(endings.First());
+        var ending = Assert.IsType<IntegrationLoginEnding>(endings.Last());
+        Assert.Equal(attempt, ending.AttemptId);
+        Assert.Equal(OperationStatus.Failed, ending.Status);
+        Assert.Equal("errors.integration.attemptExpired", ending.StageKey);
+    }
+
+    [Fact]
+    public async Task ASecondXboxSignInPollsWhileTheFirstStillLoadsBannerArtAsync()
+    {
+        const string catalogJson =
+            """
+            {"Products":[{"ProductId":"9NBLGGH4R315","LocalizedProperties":[{"ProductTitle":"Test Title",
+            "Images":[{"Uri":"//store-images.example/banner.jpg","ImagePurpose":"Poster"}]}]}]}
+            """;
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"new-refresh"}""",
+            CompleteHarvest = true
+        };
+        var catalog = new StubCatalogHandler(catalogJson) { HoldFirst = true };
+        using var harness = new Harness(catalog, auth);
+        await using (var db = await harness.DbFactory.CreateDbContextAsync())
+        {
+            db.XboxGameMappings.Add(new XboxGameMapping
+            {
+                ProductId = "9NBLGGH4R315",
+                Title = "Test Title",
+                ImageUrl = null
+            });
+            await db.SaveChangesAsync();
+        }
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+
+        await harness.Service.StartLoginAsync(null, caller: owner);
+        // The first sign-in saved its account and waits on a banner lookup the test holds.
+        await catalog.FirstReached.WaitAsync(TimeSpan.FromSeconds(20));
+        await harness.Service.StartLoginAsync(null, caller: owner);
+        try
+        {
+            await WaitForAsync(() => harness.Notifications.EventsFor(SignalREvents.XboxMappingAuthStateChanged)
+                .OfType<SignalRNotifications.XboxMappingAuthStateChanged>()
+                .Count(authState => authState.Status == OperationStatus.Waiting) >= 2);
+        }
+        finally
+        {
+            catalog.ReleaseFirst();
+        }
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+    }
+
+    [Fact]
+    public void SuccessMarksTheSessionBeforeTheAttemptIsCleared()
+    {
+        // A client reads loginInProgress and isAuthenticated from one snapshot, and treats false/false
+        // as a dead login. So the session flag has to be set before the attempt is cleared: swap these
+        // and a login that succeeded reports false/false for as long as the finally takes to run, and
+        // the modal says it failed.
+        var source = ReadLoginSource();
+
+        var pollIndex = source.IndexOf("private async Task RunLoginPollAsync", StringComparison.Ordinal);
+        var authenticatedIndex = source.IndexOf("SetIsAuthenticated(true);", pollIndex, StringComparison.Ordinal);
+        var clearedIndex = source.IndexOf("_loginReporter = null;", pollIndex, StringComparison.Ordinal);
+
+        Assert.True(authenticatedIndex > pollIndex);
+        Assert.True(clearedIndex > authenticatedIndex,
+            "the session must be marked authenticated before the login attempt is cleared");
+    }
+
+    /// <summary>Polls until <paramref name="condition"/> holds, so a background poll loop can be waited on.</summary>
+    private static async Task WaitForAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the login never reached the expected state");
+            await Task.Delay(25);
+        }
+    }
+
+    /// <summary>
+    /// Stands in for the MSA device-code endpoints so a login can be driven with no Microsoft account.
+    /// Hands out a code that polls once a second, answers the token endpoint from <see cref="TokenBody"/>,
+    /// and holds every later request - the XBL token chain - until <see cref="ReleaseChain"/>, so a test
+    /// can park a login in the stretch after approval.
+    /// </summary>
+    private sealed class StubDeviceCodeHandler : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _chainReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _chainReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstHarvestReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstHarvestReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _titleHubCalls;
+        private int _xstsCalls;
+        public int DeviceRequests { get; private set; }
+
+        /// <summary>What the token endpoint answers. Pending keeps the poll waiting for approval.</summary>
+        public string TokenBody { get; init; } = """{"error":"authorization_pending"}""";
+
+        /// <summary>Seconds the device code stays valid, as the device-code endpoint's <c>expires_in</c>.</summary>
+        public int DeviceCodeExpiresIn { get; init; } = 900;
+
+        public bool CompleteHarvest { get; init; }
+
+        public bool HoldFirstHarvest { get; init; }
+
+        /// <summary>Holds the first XSTS request, an account check before the sign-in is saved, on the same
+        /// <see cref="FirstHarvestReached"/> / <see cref="ReleaseFirstHarvest"/> pair as <see cref="HoldFirstHarvest"/>.</summary>
+        public bool HoldFirstAccountCheck { get; init; }
+
+        /// <summary>Store product ids the titlehub lists as owned. Each one resolves through DisplayCatalog and
+        /// GetBasePackage to one file, so the harvest yields one fragment per title. Left empty titlehub lists none.</summary>
+        public IReadOnlyList<string> OwnedProductIds { get; init; } = [];
+
+        /// <summary>Completes once the login is past approval and into the XBL token chain.</summary>
+        public Task ChainReached => _chainReached.Task;
+
+        public Task FirstHarvestReached => _firstHarvestReached.Task;
+
+        /// <summary>What the XBL token chain answers once released. The default is a bodyless failure;
+        /// a 401 carrying an XErr is what makes Microsoft's refusal a classified one.</summary>
+        public HttpStatusCode ChainStatus { get; init; } = HttpStatusCode.ServiceUnavailable;
+
+        public string? ChainBody { get; init; }
+
+        public void ReleaseChain() => _chainReleased.TrySetResult();
+
+        public void ReleaseFirstHarvest() => _firstHarvestReleased.TrySetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            if (url == XboxAuthConstants.DeviceCodeUrl)
+            {
+                DeviceRequests++;
+                return JsonResponse(
+                    $$"""
+                    {"user_code":"ABCD-EFGH","device_code":"DEV",
+                     "verification_uri":"https://microsoft.com/link","interval":1,"expires_in":{{DeviceCodeExpiresIn}}}
+                    """);
+            }
+
+            if (url == XboxAuthConstants.TokenUrl)
+            {
+                return JsonResponse(TokenBody);
+            }
+
+            if (CompleteHarvest)
+            {
+                if (url is XboxAuthConstants.UserAuthUrl or XboxAuthConstants.DeviceAuthUrl)
+                {
+                    return JsonResponse("""{"Token":"xbl-token"}""");
+                }
+
+                if (url == XboxAuthConstants.XstsAuthUrl)
+                {
+                    if (HoldFirstAccountCheck && Interlocked.Increment(ref _xstsCalls) == 1)
+                    {
+                        _firstHarvestReached.TrySetResult();
+                        await _firstHarvestReleased.Task;
+                    }
+
+                    return JsonResponse(
+                        """{"Token":"xsts-token","DisplayClaims":{"xui":[{"uhs":"uhs","xid":"xuid"}]}}""");
+                }
+
+                if (url.StartsWith(XboxAuthConstants.ProfileBaseUrl, StringComparison.Ordinal))
+                {
+                    return JsonResponse(
+                        """{"profileUsers":[{"settings":[{"id":"Gamertag","value":"Test Gamer"}]}]}""");
+                }
+
+                if (url.StartsWith(XboxAuthConstants.TitleHubBaseUrl, StringComparison.Ordinal))
+                {
+                    if (HoldFirstHarvest && Interlocked.Increment(ref _titleHubCalls) == 1)
+                    {
+                        _firstHarvestReached.TrySetResult();
+                        await _firstHarvestReleased.Task;
+                    }
+
+                    return JsonResponse(JsonSerializer.Serialize(new
+                    {
+                        titles = OwnedProductIds.Select(id => new { titleId = id, pfn = $"pfn.{id}", name = $"Title {id}", productId = id })
+                    }));
+                }
+
+                if (url.StartsWith(XboxAuthConstants.DisplayCatalogBaseUrl, StringComparison.Ordinal))
+                {
+                    var productId = OwnedProductIds.Single(id => url.Contains($"bigIds={id}", StringComparison.Ordinal));
+                    return JsonResponse(JsonSerializer.Serialize(new
+                    {
+                        Products = new[]
+                        {
+                            new { ProductId = productId, DisplaySkuAvailabilities = new[] { new { Sku = new { Properties = new { Packages = new[] { new { ContentId = $"content-{productId}" } } } } } } }
+                        }
+                    }));
+                }
+
+                if (url.StartsWith(XboxAuthConstants.PackageServiceBaseUrl, StringComparison.Ordinal))
+                {
+                    var file = new
+                    {
+                        FileName = "game.msixvc",
+                        FileSize = 1,
+                        RelativeUrl = $"/filestreamingservice/files/{Guid.NewGuid()}",
+                        CdnRootPaths = new[] { "http://assets1.xboxlive.com" }
+                    };
+                    return JsonResponse(JsonSerializer.Serialize(new { PackageFound = true, PackageFiles = new[] { file } }));
+                }
+            }
+
+            _chainReached.TrySetResult();
+            await _chainReleased.Task.WaitAsync(cancellationToken);
+            var refused = new HttpResponseMessage(ChainStatus);
+            if (ChainBody is not null)
+            {
+                refused.Content = new StringContent(ChainBody, Encoding.UTF8, "application/json");
+            }
+
+            return refused;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _chainReleased.TrySetResult();
+            _firstHarvestReleased.TrySetResult();
+            base.Dispose(disposing);
+        }
+
+        private static HttpResponseMessage JsonResponse(string json) =>
+            new(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+    }
+
+    private static string ReadLoginSource() => File.ReadAllText(Path.Combine(
+        FindRepositoryRoot(),
+        "Api",
+        "LancacheManager",
+        "Core",
+        "Services",
+        "Xbox",
+        "XboxCatalogMappingService.Authentication.cs"));
+
+    private static string ReadScheduleRegistrySource() => File.ReadAllText(Path.Combine(
+        FindRepositoryRoot(),
+        "Api",
+        "LancacheManager",
+        "Core",
+        "Services",
+        "System",
+        "ServiceScheduleRegistry.cs"));
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null)
+        {
+            if (Directory.Exists(Path.Combine(directory.FullName, "Api")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "Web")))
+            {
+                return directory.FullName;
+            }
+
+            directory = directory.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root.");
+    }
+
+    // ---- harness (hand-rolled; no mocking framework, matching the suite idiom) ----
+
+    [Fact]
+    public async Task SignedOutRefreshThatStoresBannerArtReportsCompletedNotSkippedAsync()
+    {
+        // Banner backfill needs no Microsoft account - it reads the public DisplayCatalog - and it
+        // WRITES to the database when it finds art. So a signed-out pass that stores a banner has done
+        // real work, and calling it "skipped" would tell the user nothing happened when a row changed.
+        // The skip test used to count only new patterns and re-tagged downloads, which is what let this
+        // through.
+        const string catalogJson =
+            """
+            {"Products":[{"ProductId":"9NBLGGH4R315","LocalizedProperties":[{"ProductTitle":"Test Title",
+            "Images":[{"Uri":"//store-images.example/banner.jpg","ImagePurpose":"Poster"}]}]}]}
+            """;
+
+        using var harness = new Harness(new StubCatalogHandler(catalogJson));
+
+        await using (var db = await harness.DbFactory.CreateDbContextAsync())
+        {
+            db.XboxGameMappings.Add(new XboxGameMapping
+            {
+                ProductId = "9NBLGGH4R315",
+                Title = "Test Title",
+                ImageUrl = null
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // No manager MSA session and no daemon, so this run is signed out exactly like the skip test.
+        await harness.Service.RefreshNowAsync();
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var terminal = harness.Notifications.XboxLifecycleEvents().Single(e => e.IsTerminal);
+
+        Assert.Equal(OperationStatus.Completed, terminal.Status);
+        Assert.NotEqual("signalr.xboxMapping.skippedNotSignedIn", terminal.StageKey);
+
+        // And the art actually landed, so the run really did change something.
+        await using (var db = await harness.DbFactory.CreateDbContextAsync())
+        {
+            var stored = Assert.Single(db.XboxGameMappings.ToList());
+            Assert.False(string.IsNullOrEmpty(stored.ImageUrl));
+        }
+    }
+
+    [Fact]
+    public async Task ABannerPassThatCannotSaveEndsTheRefreshCompletedWithAStepWarningAsync()
+    {
+        // Signed out and nothing else to do, so before the banner step was counted this run read as
+        // skipped: the failed save looked the same as a pass with nothing to store.
+        const string catalogJson =
+            """
+            {"Products":[{"ProductId":"9NBLGGH4R315","LocalizedProperties":[{"ProductTitle":"Test Title",
+            "Images":[{"Uri":"//store-images.example/banner.jpg","ImagePurpose":"Poster"}]}]}]}
+            """;
+
+        using var harness = new Harness(
+            new StubCatalogHandler(catalogJson),
+            saveInterceptor: new BannerSaveFailureInterceptor());
+
+        await using (var db = await harness.DbFactory.CreateDbContextAsync())
+        {
+            db.XboxGameMappings.Add(new XboxGameMapping { ProductId = "9NBLGGH4R315", Title = "Test Title", ImageUrl = null });
+            await db.SaveChangesAsync();
+        }
+
+        await harness.Service.RefreshNowAsync();
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var terminal = harness.Notifications.XboxLifecycleEvents().Single(e => e.IsTerminal);
+        Assert.Equal(OperationStatus.Completed, terminal.Status);
+        Assert.NotEqual("signalr.xboxMapping.skippedNotSignedIn", terminal.StageKey);
+        var warning = Assert.Single(harness.Tracker.GetOperation(terminal.OperationId)!.Warnings);
+        Assert.Equal("common.notifications.warnings.xboxStepsFailed", warning.StageKey);
+        Assert.Equal(1, warning.Context["count"]);
+    }
+
+    [Fact]
+    public async Task ABannerLookupTheCatalogRefusesEndsTheRefreshWithAStepWarningAsync()
+    {
+        // A refused lookup stores nothing, so unless it counts as failed this signed-out run reads as skipped.
+        using var harness = new Harness(new StubCatalogHandler("{}") { Status = HttpStatusCode.ServiceUnavailable });
+
+        await using (var db = await harness.DbFactory.CreateDbContextAsync())
+        {
+            db.XboxGameMappings.Add(new XboxGameMapping { ProductId = "9NBLGGH4R315", Title = "Test Title", ImageUrl = null });
+            await db.SaveChangesAsync();
+        }
+
+        await harness.Service.RefreshNowAsync();
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var terminal = harness.Notifications.XboxLifecycleEvents().Single(e => e.IsTerminal);
+        Assert.Equal(OperationStatus.Completed, terminal.Status);
+        Assert.NotEqual("signalr.xboxMapping.skippedNotSignedIn", terminal.StageKey);
+        var warning = Assert.Single(harness.Tracker.GetOperation(terminal.OperationId)!.Warnings);
+        Assert.Equal("common.notifications.warnings.xboxStepsFailed", warning.StageKey);
+        Assert.Equal(1, warning.Context["count"]);
+    }
+
+    [Fact]
+    public async Task ABannerLookupTheCatalogRefusesAfterSignInLeavesABannerWarningAsync()
+    {
+        using var auth = new StubDeviceCodeHandler
+        {
+            TokenBody = """{"access_token":"access-token","refresh_token":"new-refresh"}""",
+            CompleteHarvest = true
+        };
+        using var harness = new Harness(new StubCatalogHandler("{}") { Status = HttpStatusCode.ServiceUnavailable }, auth);
+        await using (var db = await harness.DbFactory.CreateDbContextAsync())
+        {
+            db.XboxGameMappings.Add(new XboxGameMapping { ProductId = "9NBLGGH4R315", Title = "Test Title", ImageUrl = null });
+            await db.SaveChangesAsync();
+        }
+        var owner = new IntegrationCaller(Guid.NewGuid(), Guid.NewGuid(), true);
+
+        await harness.Service.StartLoginAsync(null, caller: owner);
+        await harness.Notifications.TerminalRecorded.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await WaitForAsync(() => !harness.Service.GetAuthStatus().LoginInProgress);
+
+        var terminal = Assert.Single(harness.Notifications.XboxLifecycleEvents(), e => e.IsTerminal);
+        Assert.Equal(OperationStatus.Completed, terminal.Status);
+        var warning = Assert.Single(harness.Tracker.GetOperation(terminal.OperationId)!.Warnings);
+        Assert.Equal("common.notifications.warnings.xboxBannersNotRefreshed", warning.StageKey);
+    }
+
+    /// <summary>Fails a save that writes banner art onto an existing mapping, as a database error would; seeding adds rows, so it still saves.</summary>
+    private sealed class BannerSaveFailureInterceptor : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData saving,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (saving.Context!.ChangeTracker.Entries<XboxGameMapping>().Any(e => e.State == EntityState.Modified))
+            {
+                throw new DbUpdateException("Banner art could not be saved");
+            }
+
+            return base.SavingChangesAsync(saving, result, cancellationToken);
+        }
+    }
+
+    /// <summary>Answers every request with one canned DisplayCatalog body; with <see cref="HoldFirst"/> the first request waits for <see cref="ReleaseFirst"/>.</summary>
+    private sealed class StubCatalogHandler : HttpMessageHandler
+    {
+        private readonly string _json;
+        private readonly TaskCompletionSource _firstReached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _firstReleased = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _requests;
+
+        public StubCatalogHandler(string json) => _json = json;
+
+        public bool HoldFirst { get; init; }
+
+        public HttpStatusCode Status { get; init; } = HttpStatusCode.OK;
+
+        /// <summary>Completes once the first request is waiting for the release.</summary>
+        public Task FirstReached => _firstReached.Task;
+
+        public void ReleaseFirst() => _firstReleased.TrySetResult();
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (HoldFirst && Interlocked.Increment(ref _requests) == 1)
+            {
+                _firstReached.TrySetResult();
+                await _firstReleased.Task.WaitAsync(cancellationToken);
+            }
+
+            return new HttpResponseMessage(Status)
+            {
+                Content = new StringContent(_json, Encoding.UTF8, "application/json")
+            };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _firstReleased.TrySetResult();
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class Harness : IDisposable
+    {
+        private readonly string _root;
+        private readonly HttpClient _authHttp;
+        private readonly HttpClient _apiHttp;
+
+        public RecordingNotifications Notifications { get; }
+        public UnifiedOperationTracker Tracker { get; }
+        public XboxCatalogMappingService Service { get; }
+        public XboxAuthStorageService AuthStorage { get; }
+
+        /// <summary>Exposed so a test can seed rows the run is expected to act on.</summary>
+        public TestDbContextFactory DbFactory { get; }
+
+        /// <param name="catalogHandler">Stub responder for the public DisplayCatalog lookup that banner
+        /// backfill makes. Left null the run reaches the real endpoint and stores nothing, which is what
+        /// every pre-existing test here wants.</param>
+        /// <param name="authHandler">Stub responder for the MSA device-code endpoints, so a login can be
+        /// driven without a Microsoft account. Left null nothing in the harness starts a login.</param>
+        /// <param name="saveInterceptor">Runs on every database save, so a test can make one save fail the way a
+        /// database error would. Left null every save succeeds.</param>
+        /// <param name="database">The database the run reads and writes, for a pass that needs a real one (the
+        /// rename runs a bulk update the in-memory provider cannot). Left null each harness gets its own in-memory database.</param>
+        public Harness(
+            HttpMessageHandler? catalogHandler = null,
+            HttpMessageHandler? authHandler = null,
+            SaveChangesInterceptor? saveInterceptor = null,
+            DbContextOptions<AppDbContext>? database = null)
+        {
+            _apiHttp = catalogHandler is null ? new HttpClient() : new HttpClient(catalogHandler);
+            _authHttp = authHandler is null ? new HttpClient() : new HttpClient(authHandler);
+            _root = Path.Combine(Path.GetTempPath(), $"xbox_sched_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(_root);
+
+            Notifications = new RecordingNotifications();
+            Tracker = new UnifiedOperationTracker(
+                new ProcessManager(NullLogger<ProcessManager>.Instance),
+                NullLogger<UnifiedOperationTracker>.Instance);
+
+            var pathResolver = DispatchProxy.Create<IPathResolver, PathResolverProxy>();
+            ((PathResolverProxy)(object)pathResolver).Root = _root;
+
+            var dataProtection = DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(_root, "dp-keys")));
+            var apiKeyService = new ApiKeyService(
+                NullLogger<ApiKeyService>.Instance,
+                new ConfigurationBuilder().Build(),
+                pathResolver);
+            var encryption = new SecureStateEncryptionService(
+                dataProtection,
+                apiKeyService,
+                NullLogger<SecureStateEncryptionService>.Instance);
+
+            AuthStorage = new XboxAuthStorageService(
+                NullLogger<XboxAuthStorageService>.Instance,
+                pathResolver,
+                encryption);
+            var authClient = new XboxAuthClient(_authHttp, NullLogger<XboxAuthClient>.Instance);
+            var apiClient = new XboxApiDirectClient(_apiHttp, NullLogger<XboxApiDirectClient>.Instance);
+
+            var dbOptions = database is null
+                ? new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"xbox_sched_{Guid.NewGuid():N}")
+                : new DbContextOptionsBuilder<AppDbContext>(database);
+            if (saveInterceptor is not null) dbOptions.AddInterceptors(saveInterceptor);
+            DbFactory = new TestDbContextFactory(dbOptions.Options);
+            var mappingService = new XboxMappingService(
+                DbFactory,
+                Notifications,
+                apiClient,
+                NullLogger<XboxMappingService>.Instance);
+
+            // Empty provider: the daemon service is not registered, so ResolveDaemonService returns null.
+            var scopeFactory = new ServiceCollection().BuildServiceProvider()
+                .GetRequiredService<IServiceScopeFactory>();
+
+            // Null-returning state proxy: no saved interval / run-on-startup / notification-mode overrides.
+            var stateService = DispatchProxy.Create<IStateService, NullStateServiceProxy>();
+
+            Service = new XboxCatalogMappingService(
+                NullLogger<XboxCatalogMappingService>.Instance,
+                scopeFactory,
+                mappingService,
+                authClient,
+                AuthStorage,
+                Notifications,
+                Tracker,
+                stateService);
+        }
+
+        public void Dispose()
+        {
+            Service.Dispose();
+            _authHttp.Dispose();
+            _apiHttp.Dispose();
+            try
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort temp cleanup.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Best-effort temp cleanup.
+            }
+        }
+    }
+
+    private sealed record ProgressSnapshot(
+        Guid OperationId, double PercentComplete, bool IsTerminal, OperationStatus Status, bool Success, string StageKey);
+
+    private sealed class RecordingNotifications : ISignalRNotificationService
+    {
+        private readonly object _sync = new();
+        private readonly List<(string EventName, object? Data)> _events = new();
+
+        public TaskCompletionSource TerminalRecorded { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Runs as an event is sent, so a test reads the sign-in's status the way a browser does when the event arrives.</summary>
+        public Action<string>? OnNotify { get; set; }
+
+        public Task NotifyAllAsync(string eventName, object? data = null)
+        {
+            OnNotify?.Invoke(eventName);
+            bool terminal;
+            lock (_sync)
+            {
+                _events.Add((eventName, data));
+                terminal = eventName == SignalREvents.XboxMappingComplete;
+            }
+
+            if (terminal)
+            {
+                TerminalRecorded.TrySetResult();
+            }
+
+            return Task.CompletedTask;
+        }
+
+        /// <summary>The raw payloads recorded for one event name, so a test can assert on fields the
+        /// lifecycle snapshot below drops.</summary>
+        public List<object?> EventsFor(string eventName)
+        {
+            lock (_sync)
+            {
+                return _events.Where(e => e.EventName == eventName).Select(e => e.Data).ToList();
+            }
+        }
+
+        public List<ProgressSnapshot> XboxLifecycleEvents()
+        {
+            lock (_sync)
+            {
+                return _events
+                    .Where(e => e.Data != null && e.EventName is
+                        SignalREvents.XboxMappingStarted or
+                        SignalREvents.XboxMappingProgress or
+                        SignalREvents.XboxMappingComplete)
+                    .Select(e => e.Data switch
+                    {
+                        ScheduledRunStartedEvent started => new ProgressSnapshot(
+                            started.OperationId,
+                            0,
+                            false,
+                            OperationStatus.Running,
+                            false,
+                            started.StageKey),
+                        ScheduledRunProgressEvent progress => new ProgressSnapshot(
+                            progress.OperationId,
+                            progress.PercentComplete,
+                            false,
+                            OperationStatus.Running,
+                            false,
+                            progress.StageKey),
+                        ScheduledRunCompleteEvent complete => new ProgressSnapshot(
+                            complete.OperationId,
+                            complete.PercentComplete,
+                            true,
+                            complete.Status,
+                            complete.Success,
+                            complete.StageKey),
+                        _ => throw new InvalidOperationException("Unexpected Xbox lifecycle payload")
+                    })
+                    .ToList();
+            }
+        }
+
+        // Unused transport surface for this test - every path is a no-op.
+        public void NotifyAllFireAndForget(string eventName, object? data = null) { }
+        public Task NotifyOperationFailedAsync(string eventName, IOperationComplete failedEvent) => NotifyAllAsync(eventName, failedEvent);
+        public Task SendToPrefillClientRawAsync(string connectionId, string eventName, object? data = null) => Task.CompletedTask;
+        public Task SendToEpicPrefillClientRawAsync(string connectionId, string eventName, object? data = null) => Task.CompletedTask;
+        public Task SendToBattleNetPrefillClientRawAsync(string connectionId, string eventName, object? data = null) => Task.CompletedTask;
+        public Task SendToRiotPrefillClientRawAsync(string connectionId, string eventName, object? data = null) => Task.CompletedTask;
+        public Task SendToXboxPrefillClientRawAsync(string connectionId, string eventName, object? data = null) => Task.CompletedTask;
+        public Task NotifyAdminAsync(string eventName, object? data = null) => Task.CompletedTask;
+        public Task NotifyGuestAsync(string eventName, object? data = null) => Task.CompletedTask;
+        public Task NotifyGroupAsync(string groupName, string eventName, object? data = null) => Task.CompletedTask;
+    }
+
+    private class PathResolverProxy : DispatchProxy
+    {
+        public string Root { get; set; } = string.Empty;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            ArgumentNullException.ThrowIfNull(targetMethod);
+
+            if (targetMethod.Name == nameof(IPathResolver.ResolvePath))
+            {
+                var path = (string)args![0]!;
+                return Path.IsPathRooted(path) ? path : Path.Combine(Root, path);
+            }
+
+            if (targetMethod.Name == nameof(IPathResolver.NormalizePath))
+            {
+                return (string)args![0]!;
+            }
+
+            if (targetMethod.ReturnType == typeof(string))
+            {
+                return Path.Combine(Root, targetMethod.Name);
+            }
+
+            if (targetMethod.ReturnType == typeof(bool))
+            {
+                return true;
+            }
+
+            if (targetMethod.ReturnType == typeof(int))
+            {
+                return 0;
+            }
+
+            return null;
+        }
+    }
+
+    [Theory]
+    [InlineData(OperationStatus.Waiting, "waiting")]
+    [InlineData(OperationStatus.Completed, "completed")]
+    [InlineData(OperationStatus.Canceled, "canceled")]
+    [InlineData(OperationStatus.Failed, "failed")]
+    public void AuthStateStatusKeepsItsWireSpelling(OperationStatus status, string expected)
+    {
+        // The frontend matches this event's status against a union of lowercase literals, so the
+        // enum has to serialize to the same four words the login flow used to send as raw strings.
+        // Options mirror the hub's AddJsonProtocol registration in Program.cs.
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DictionaryKeyPolicy = JsonNamingPolicy.CamelCase
+        };
+
+        var json = JsonSerializer.Serialize(
+            new SignalRNotifications.XboxMappingAuthStateChanged(Guid.NewGuid(), status, "signalr.xbox.mapping.completed"),
+            options);
+
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(expected, document.RootElement.GetProperty("status").GetString());
+    }
+
+    // Returns null/default for every IStateService member; the constructor only reads the three
+    // per-service override getters, which must be absent (null) so no saved override is applied.
+    private class NullStateServiceProxy : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => null;
+    }
+}

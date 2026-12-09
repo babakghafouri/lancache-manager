@@ -1,0 +1,675 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Server, AlertTriangle, FolderOpen, RefreshCw, Trash2 } from 'lucide-react';
+import '../managementSectionContent.css';
+import ApiService from '@services/api.service';
+import { type AuthMode } from '@services/auth.service';
+import { useSignalR } from '@contexts/SignalRContext/useSignalR';
+import { useConfig } from '@contexts/useConfig';
+import { useCacheSize } from '@contexts/useCacheSize';
+import { useStats } from '@contexts/DashboardDataContext/hooks';
+import { useNotifications } from '@contexts/notifications';
+import { useOperationBusy } from '@/hooks/useOperationBusy';
+import { useSelectionSet } from '@hooks/useSelectionSet';
+import { useDirectoryPermissionsContext } from '@contexts/useDirectoryPermissionsContext';
+import { useCacheScanBlocked } from '@hooks/useCacheScanBlocked';
+import { useReconnectRefetch } from '@hooks/useReconnectRefetch';
+import { DiskObjectActionGate } from '@components/features/management/DiskObjectActionGate';
+import { Alert } from '@components/ui/Alert';
+import Badge from '@components/ui/Badge';
+import { ErrorBlock } from '@components/ui/ErrorBlock';
+import { Button } from '@components/ui/Button';
+import { Tooltip } from '@components/ui/Tooltip';
+import { isCardDiskActionBlocked } from '@utils/cardDirectoryNotice';
+import { ConfirmationModal } from '@components/common/ConfirmationModal';
+import { DatasourceListItem } from '@components/ui/DatasourceListItem';
+import { AccordionSection } from '@components/ui/AccordionSection';
+import { HelpPopover, HelpSection } from '@components/ui/HelpPopover';
+import { useAccordionGroupItem } from '@contexts/AccordionGroupContext';
+import { SectionActionsMenu } from '@components/ui/SectionActionsMenu';
+import { SectionErrorChip, SectionHeaderActions } from '@components/ui/SectionHeaderActions';
+import { ActionMenuItem, ActionMenuDangerItem, ActionMenuDivider } from '@components/ui/ActionMenu';
+import { EmptyState } from '@components/ui/ManagerCard';
+import LoadingSpinner from '@components/common/LoadingSpinner';
+import { formatBytes, formatCount, formatRelativeTime } from '@utils/formatters';
+import { getErrorMessage } from '@utils/error';
+import { failedAttempt, type FailureAttempt } from '@utils/failureAttempt';
+import { useSectionExpanded } from '@hooks/useSectionExpanded';
+
+interface CacheManagerProps {
+  isAdmin: boolean;
+  authMode?: AuthMode;
+  mockMode: boolean;
+  onError?: (message: string, error?: unknown) => void;
+  onSuccess?: (message: string) => void;
+}
+
+const CacheManager: React.FC<CacheManagerProps> = ({
+  authMode = 'unauthenticated',
+  mockMode,
+  onError,
+  onSuccess
+}) => {
+  const { t } = useTranslation();
+  const { cacheReadOnly, logsReadOnly, cacheExist, logsExist, checkingPermissions } =
+    useDirectoryPermissionsContext();
+  const signalR = useSignalR();
+  const { config, updateConfig } = useConfig();
+  const scanGate = useCacheScanBlocked();
+
+  // Rsync availability check
+  const [rsyncAvailable, setRsyncAvailable] = useState(false);
+  // Part of the card's load, so a failure shows in the card like the size read's, not as a page
+  // notice that pushes the page on every visit.
+  const [rsyncCheckError, setRsyncCheckError] = useState<string | null>(null);
+  // The mount, reconnect and Retry checks can overlap; only the newest one's answer is drawn.
+  const rsyncProbeSeqRef = useRef(0);
+  const probeRsync = useCallback(() => {
+    const seq = ++rsyncProbeSeqRef.current;
+    return ApiService.isRsyncAvailable()
+      .then(({ available }: { available: boolean }) => {
+        if (seq !== rsyncProbeSeqRef.current) return;
+        setRsyncAvailable(available);
+        setRsyncCheckError(null);
+      })
+      .catch((err: unknown) => {
+        if (seq !== rsyncProbeSeqRef.current) return;
+        setRsyncCheckError(getErrorMessage(err));
+      });
+  }, []);
+  useEffect(() => {
+    probeRsync();
+  }, [probeRsync]);
+  // A probe that failed during an outage would otherwise hide the rsync option until the page
+  // is reopened.
+  useReconnectRefetch(signalR.isConnected, probeRsync);
+
+  // Cache size from global context (persists across navigation)
+  const {
+    cacheSize,
+    isLoading: cacheSizeLoading,
+    hasFetched: hasFetchedCacheSize,
+    error: cacheSizeError,
+    denialReason: cacheSizeDenialReason,
+    fetchCacheSize
+  } = useCacheSize();
+  const { cacheInfo: cacheStatus, refreshStats } = useStats();
+  const { isAnyRemovalRunning } = useNotifications();
+
+  // Derive cache clearing state from notifications (standardized pattern)
+  const isCacheClearing = useOperationBusy({ types: ['cache_clearing'] });
+  // Own-card gate: any running OR waiting cache clear (all or per-datasource)
+  // disables every Clear button in this card; other cards' removals still enqueue.
+  const isCacheClearActive = useOperationBusy({
+    types: ['cache_clearing'],
+    status: ['running', 'waiting']
+  });
+
+  // Wait-queue model: a running cache file scan no longer disables the Clear buttons
+  // (clicking enqueues; the purple waiting card is the feedback). This flag now only
+  // (a) gates the Scan cache size action - it triggers the SAME scan, a meaningless
+  // re-click - and (b) drives the "will start after..." tooltip on the Clear buttons.
+  const isCacheSizeScanRunning = useOperationBusy({
+    types: ['cache_size_scan'],
+    status: ['running', 'waiting']
+  });
+
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const showConfirmModalRef = useRef(showConfirmModal);
+  showConfirmModalRef.current = showConfirmModal;
+  const [clearCacheError, setClearCacheError] = useState<FailureAttempt | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [deleteMode, setDeleteMode] = useState<'preserve' | 'full' | 'rsync'>(
+    config.cacheDeleteMode as 'preserve' | 'full' | 'rsync'
+  );
+  const [deleteModeLoading, setDeleteModeLoading] = useState(false);
+  const [clearingDatasource, setClearingDatasource] = useState<string | null>(null); // null = all, string = specific
+  // Own-run gate: a running clear-all disables the Clear All button (a re-click is a
+  // no-op); a per-datasource clear leaves it clickable so the click can enqueue.
+  const isClearAllRunning = isCacheClearing && !clearingDatasource;
+  const { selected: expandedDatasources, toggle: toggleExpanded } = useSelectionSet<string>();
+  const [sectionExpanded, setSectionExpanded] = useSectionExpanded(
+    'management-disk-cache-expanded',
+    false
+  );
+  useAccordionGroupItem('storage-cache', sectionExpanded, () =>
+    setSectionExpanded((prev) => !prev)
+  );
+  const cacheOperationInProgressRef = useRef(false);
+  const deleteModeChangeInProgressRef = useRef(false);
+
+  const handleScanCacheSize = useCallback(async () => {
+    await fetchCacheSize(true);
+    await refreshStats(true);
+  }, [fetchCacheSize, refreshStats]);
+
+  // Read the persisted cache-size result once. A valid empty response marks the context as
+  // fetched so the empty state cannot turn into a request loop; only Scan cache size starts a scan.
+  useEffect(() => {
+    if (
+      !mockMode &&
+      !cacheReadOnly &&
+      !hasFetchedCacheSize &&
+      !cacheSizeLoading &&
+      !cacheSizeError
+    ) {
+      fetchCacheSize();
+    }
+  }, [
+    mockMode,
+    cacheReadOnly,
+    hasFetchedCacheSize,
+    cacheSizeLoading,
+    cacheSizeError,
+    fetchCacheSize
+  ]);
+
+  // Get estimated time based on current delete mode
+  const getEstimatedTime = useCallback(() => {
+    if (!cacheSize) return null;
+    const times = cacheSize.estimatedDeletionTimes;
+    switch (deleteMode) {
+      case 'preserve':
+        return times.preserveFormatted;
+      case 'full':
+        return times.fullFormatted;
+      case 'rsync':
+        return times.rsyncFormatted;
+      default:
+        return times.preserveFormatted;
+    }
+  }, [cacheSize, deleteMode]);
+
+  const handleDeleteModeChange = async (newMode: 'preserve' | 'full' | 'rsync') => {
+    // Skip if already selected
+    if (newMode === deleteMode) {
+      return;
+    }
+
+    // Prevent double-clicks
+    if (deleteModeChangeInProgressRef.current) {
+      return;
+    }
+    deleteModeChangeInProgressRef.current = true;
+
+    setDeleteModeLoading(true);
+    try {
+      const response = await ApiService.setCacheDeleteMode(newMode);
+      const confirmedMode = response.deleteMode as 'preserve' | 'full' | 'rsync';
+      setDeleteMode(confirmedMode);
+      updateConfig({ cacheDeleteMode: confirmedMode });
+      const modeDesc =
+        newMode === 'rsync'
+          ? t('management.cache.deleteModes.rsync')
+          : newMode === 'full'
+            ? t('management.cache.deleteModes.removeAll')
+            : t('management.cache.deleteModes.preserve');
+      onSuccess?.(t('management.cache.deleteModeSet', { mode: modeDesc }));
+    } catch (err: unknown) {
+      console.error('Failed to update delete mode:', err);
+      onError?.(t('management.cache.errors.updateDeleteMode'), err);
+    } finally {
+      setDeleteModeLoading(false);
+      deleteModeChangeInProgressRef.current = false;
+    }
+  };
+
+  const handleClearCache = (datasourceName: string | null = null) => {
+    if (authMode !== 'authenticated') {
+      onError?.(t('common.fullAuthRequired'));
+      return;
+    }
+
+    setClearingDatasource(datasourceName);
+    setClearCacheError(null);
+    setShowConfirmModal(true);
+  };
+
+  const startCacheClear = async () => {
+    // Prevent double-clicks
+    if (cacheOperationInProgressRef.current) {
+      return;
+    }
+    if (clearingTargetMissing) return;
+    cacheOperationInProgressRef.current = true;
+
+    setActionLoading(true);
+
+    // Note: NotificationsContext automatically handles cache clearing state via SignalR events
+    // (CacheClearingProgress and CacheClearingComplete). No need to manually manage isCacheClearing.
+
+    try {
+      // The server's run row opens the card.
+      await (clearingDatasource
+        ? ApiService.clearDatasourceCache(clearingDatasource)
+        : ApiService.clearAllCache());
+      setShowConfirmModal(false);
+    } catch (err: unknown) {
+      console.error('Failed to start cache clear:', err);
+      if (showConfirmModalRef.current) {
+        setClearCacheError(failedAttempt(getErrorMessage(err)));
+      } else {
+        onError?.(t('management.cache.errors.startCacheClearing'), err);
+      }
+    } finally {
+      setActionLoading(false);
+      cacheOperationInProgressRef.current = false;
+    }
+  };
+
+  const datasources = config.dataSources;
+  const clearingTarget =
+    clearingDatasource === null
+      ? null
+      : (datasources.find((ds) => ds.name === clearingDatasource) ?? null);
+  const clearingTargetMissing = clearingDatasource !== null && clearingTarget === null;
+  const directoryNoticeConditions = {
+    cacheWrite: true,
+    cacheRead: false,
+    logsWrite: false,
+    nginx: false
+  };
+  const directoryNoticeLiveState = {
+    cacheReadOnly,
+    logsReadOnly,
+    cacheExist,
+    logsExist,
+    checkingPermissions,
+    nginxReopenGate: { available: true, messageKey: null }
+  };
+  const diskActionBlocked = isCardDiskActionBlocked(
+    directoryNoticeConditions,
+    directoryNoticeLiveState
+  );
+  const hasMultipleDatasources = datasources.length > 1;
+
+  // Header actions
+  const headerActions = (
+    <SectionHeaderActions>
+      {(cacheSizeError !== null || rsyncCheckError !== null) && !sectionExpanded && (
+        <SectionErrorChip />
+      )}
+      <SectionActionsMenu label={t('management.actions.menuLabel')}>
+        {(close) => (
+          <>
+            <DiskObjectActionGate
+              available={scanGate.available}
+              tooltip={scanGate.tooltip}
+              position="left"
+              className="block w-full"
+            >
+              <ActionMenuItem
+                icon={<RefreshCw className="w-3.5 h-3.5" />}
+                disabled={cacheSizeLoading || isCacheSizeScanRunning || !scanGate.available}
+                onClick={() => {
+                  handleScanCacheSize();
+                  close();
+                }}
+              >
+                {t('management.cache.refreshCacheSize')}
+              </ActionMenuItem>
+            </DiskObjectActionGate>
+            {hasMultipleDatasources && (
+              <>
+                <ActionMenuDivider />
+                <ActionMenuDangerItem
+                  icon={<Trash2 className="w-3.5 h-3.5" />}
+                  disabled={
+                    actionLoading ||
+                    isCacheClearActive ||
+                    mockMode ||
+                    authMode !== 'authenticated' ||
+                    diskActionBlocked ||
+                    isClearAllRunning ||
+                    checkingPermissions
+                  }
+                  onClick={() => {
+                    handleClearCache(null);
+                    close();
+                  }}
+                >
+                  {isClearAllRunning ? t('common.clearing') : t('common.clearAll')}
+                </ActionMenuDangerItem>
+              </>
+            )}
+          </>
+        )}
+      </SectionActionsMenu>
+    </SectionHeaderActions>
+  );
+
+  const helpAccessory = (
+    <HelpPopover position="left" width={320} aria-label={t('common.help')}>
+      <HelpSection title={t('management.cache.help.aboutTitle')}>
+        {t('management.cache.summary')}
+      </HelpSection>
+    </HelpPopover>
+  );
+
+  return (
+    <>
+      <AccordionSection
+        title={t('management.cache.title')}
+        shortTitle={t('management.cache.titleShort')}
+        titleAccessory={helpAccessory}
+        icon={Server}
+        isExpanded={sectionExpanded}
+        onToggle={() => setSectionExpanded((prev) => !prev)}
+        badge={headerActions}
+      >
+        <div className="space-y-3">
+          <>
+            {/* Cache Size Info */}
+            <div className="space-y-3">
+              <p className="mgmt-subhead caps-label">{t('management.cache.cacheSize')}</p>
+
+              {/* Only a refresh the server actually refused. A download merely being in flight
+                  disables the menu item and explains itself on hover, which is what the corruption,
+                  detection and eviction cards do with the same gate - this card used to raise a
+                  banner for it as well, and was alone in doing so. */}
+              {cacheSizeDenialReason && (
+                <Alert color="yellow">
+                  <p className="text-sm">{cacheSizeDenialReason}</p>
+                </Alert>
+              )}
+
+              {cacheSizeError && (
+                <ErrorBlock
+                  title={t('management.cache.cacheSizeError')}
+                  message={cacheSizeError}
+                  retryLabel={t('common.retry')}
+                  onRetry={() => fetchCacheSize()}
+                  retrying={cacheSizeLoading}
+                />
+              )}
+
+              {cacheSizeLoading && !cacheSize ? (
+                <div className="flex items-center gap-2 text-xs text-themed-muted">
+                  <LoadingSpinner inline size="xs" />
+                  <span>{t('management.cache.calculatingSize')}</span>
+                </div>
+              ) : cacheSize ? (
+                <div className="mgmt-stat-grid">
+                  <div className="mgmt-stat">
+                    <p className="mgmt-stat__label caps-label caps-label--sm">
+                      {t('management.cache.cacheSize')}
+                    </p>
+                    <p className="mgmt-stat__value">{formatBytes(cacheSize.totalBytes)}</p>
+                  </div>
+                  <div className="mgmt-stat">
+                    <p className="mgmt-stat__label caps-label caps-label--sm">
+                      {t('management.cache.files')}
+                    </p>
+                    <p className="mgmt-stat__value">{formatCount(cacheSize.totalFiles)}</p>
+                  </div>
+                  <div className="mgmt-stat">
+                    <p className="mgmt-stat__label caps-label caps-label--sm">
+                      {t('management.cache.directories')}
+                    </p>
+                    <p className="mgmt-stat__value">{formatCount(cacheSize.hexDirectories)}</p>
+                  </div>
+                  {getEstimatedTime() && (
+                    <div className="mgmt-stat">
+                      <p className="mgmt-stat__label caps-label caps-label--sm">
+                        {t('management.cache.estDeletionTime')}
+                      </p>
+                      <p className="mgmt-stat__value">{getEstimatedTime()}</p>
+                    </div>
+                  )}
+                  <div className="mgmt-stat">
+                    <p className="mgmt-stat__label caps-label caps-label--sm">
+                      {cacheSize.isCached
+                        ? t('management.cache.cachedScan')
+                        : t('management.cache.freshScan')}
+                    </p>
+                    <p className="mgmt-stat__value">{formatRelativeTime(cacheSize.timestamp)}</p>
+                    {cacheStatus?.hasCacheScan && cacheStatus.scanStale && (
+                      <Badge variant="warning" className="self-start">
+                        {t('dashboard.cards.staleScanData')}
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+              ) : !cacheSizeError ? (
+                <EmptyState variant="text" title={t('management.cache.clickScanToCalculate')} />
+              ) : null}
+            </div>
+
+            {/* Configuration Options */}
+            <div className="mgmt-panel">
+              {/* Delete Mode Configuration */}
+              <div>
+                <p className="mgmt-subhead caps-label">{t('management.cache.deletionMethod')}</p>
+                <p className="text-xs text-themed-muted mt-1">
+                  {deleteMode === 'rsync'
+                    ? t('management.cache.deletionMethods.rsyncDesc')
+                    : deleteMode === 'full'
+                      ? t('management.cache.deletionMethods.fullDesc')
+                      : t('management.cache.deletionMethods.preserveDesc')}
+                </p>
+              </div>
+              {rsyncCheckError && (
+                <ErrorBlock
+                  title={t('management.cache.errors.checkRsync')}
+                  message={rsyncCheckError}
+                  retryLabel={t('common.retry')}
+                  onRetry={probeRsync}
+                />
+              )}
+              <div className="mgmt-segment-row">
+                <Tooltip
+                  content={cacheReadOnly ? t('management.cache.alerts.readOnly.title') : undefined}
+                  position="top"
+                  className="flex-1 basis-0"
+                >
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    variant={deleteMode === 'preserve' ? 'filled' : 'default'}
+                    color={deleteMode === 'preserve' ? 'primary' : undefined}
+                    onClick={() => handleDeleteModeChange('preserve')}
+                    awaitPermissions
+                    loading={deleteModeLoading}
+                    disabled={
+                      mockMode ||
+                      isAnyRemovalRunning ||
+                      authMode !== 'authenticated' ||
+                      cacheReadOnly
+                    }
+                  >
+                    {t('management.cache.deleteModes.preserve')}
+                  </Button>
+                </Tooltip>
+                <Tooltip
+                  content={cacheReadOnly ? t('management.cache.alerts.readOnly.title') : undefined}
+                  position="top"
+                  className="flex-1 basis-0"
+                >
+                  <Button
+                    size="sm"
+                    className="w-full"
+                    variant={deleteMode === 'full' ? 'filled' : 'default'}
+                    color={deleteMode === 'full' ? 'primary' : undefined}
+                    onClick={() => handleDeleteModeChange('full')}
+                    awaitPermissions
+                    loading={deleteModeLoading}
+                    disabled={
+                      mockMode ||
+                      isAnyRemovalRunning ||
+                      authMode !== 'authenticated' ||
+                      cacheReadOnly
+                    }
+                  >
+                    {t('management.cache.deleteModes.removeAll')}
+                  </Button>
+                </Tooltip>
+                {rsyncAvailable && (
+                  <Tooltip
+                    content={
+                      cacheReadOnly ? t('management.cache.alerts.readOnly.title') : undefined
+                    }
+                    position="top"
+                    className="flex-1 basis-0"
+                  >
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      variant={deleteMode === 'rsync' ? 'filled' : 'default'}
+                      color={deleteMode === 'rsync' ? 'primary' : undefined}
+                      onClick={() => handleDeleteModeChange('rsync')}
+                      awaitPermissions
+                      loading={deleteModeLoading}
+                      disabled={
+                        mockMode ||
+                        isAnyRemovalRunning ||
+                        authMode !== 'authenticated' ||
+                        cacheReadOnly
+                      }
+                    >
+                      {t('management.cache.deleteModes.rsync')}
+                    </Button>
+                  </Tooltip>
+                )}
+              </div>
+            </div>
+
+            {/* Datasource list */}
+            <div className="space-y-3">
+              {datasources.length === 0 && (
+                <EmptyState
+                  variant="text"
+                  title={t('management.datasources.noActiveDatasources')}
+                />
+              )}
+              {datasources.map((ds) => (
+                <DatasourceListItem
+                  key={ds.name}
+                  name={ds.name}
+                  path={ds.cachePath}
+                  isExpanded={expandedDatasources.has(ds.name)}
+                  onToggle={() => toggleExpanded(ds.name)}
+                  enabled={ds.enabled}
+                >
+                  {/* Expanded content */}
+                  <div className="pt-3 flex justify-end">
+                    <Tooltip
+                      content={
+                        !ds.cacheWritable
+                          ? t('management.cache.alerts.readOnly.title')
+                          : !isCacheClearActive && (isAnyRemovalRunning || isCacheSizeScanRunning)
+                            ? t('common.notifications.willQueueBehindCurrent')
+                            : t('management.cache.clearDatasourceCache', {
+                                datasource: ds.name
+                              })
+                      }
+                      position="top"
+                    >
+                      <Button
+                        variant="filled"
+                        color="destructive"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClearCache(ds.name);
+                        }}
+                        awaitPermissions
+                        loading={isCacheClearing && clearingDatasource === ds.name}
+                        disabled={
+                          actionLoading ||
+                          isCacheClearActive ||
+                          mockMode ||
+                          authMode !== 'authenticated' ||
+                          diskActionBlocked ||
+                          !ds.cacheWritable
+                        }
+                      >
+                        {t('management.cache.clearCache')}
+                      </Button>
+                    </Tooltip>
+                  </div>
+                </DatasourceListItem>
+              ))}
+
+              <div className="mt-3">
+                <p className="text-xs text-themed-muted flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-themed-accent flex-shrink-0" />
+                  <span>{t('management.cache.clearingCacheDeletes')}</span>
+                </p>
+              </div>
+            </div>
+          </>
+        </div>
+      </AccordionSection>
+
+      <ConfirmationModal
+        opened={showConfirmModal}
+        onClose={() => setShowConfirmModal(false)}
+        onConfirm={startCacheClear}
+        title={
+          clearingDatasource
+            ? t('management.cache.confirmClear', { datasource: clearingDatasource })
+            : t('management.cache.confirmClearAll')
+        }
+        confirmLabel={
+          clearingDatasource
+            ? t('management.cache.modal.deleteDatasourceCache', {
+                datasource: clearingDatasource
+              })
+            : t('management.cache.modal.deleteAllCaches')
+        }
+        loading={actionLoading}
+        confirmDisabled={clearingTargetMissing}
+      >
+        {clearingTargetMissing ? (
+          <Alert color="red" icon={null}>
+            <p className="text-sm">
+              {t('management.cache.modal.datasourceGone', { datasource: clearingDatasource })}
+            </p>
+          </Alert>
+        ) : clearingTarget ? (
+          <p className="text-themed-secondary">
+            {t('management.cache.modal.deleteFromDatasource', {
+              datasource: clearingTarget.name,
+              path: clearingTarget.cachePath
+            })}
+          </p>
+        ) : (
+          <>
+            <p className="text-themed-secondary">
+              {t('management.cache.modal.deleteFromAll', { count: datasources.length })}
+            </p>
+            <div className="space-y-1.5 p-3 rounded-lg bg-[var(--theme-bg-tertiary-muted)]">
+              {datasources.map((ds) => (
+                <div key={ds.name} className="flex items-center gap-2 text-xs">
+                  <FolderOpen className="w-3.5 h-3.5 text-themed-muted flex-shrink-0" />
+                  <span className="font-medium text-themed-primary">{ds.name}:</span>
+                  <Tooltip content={ds.cachePath} position="top" className="flex min-w-0">
+                    <code className="text-themed-secondary truncate">{ds.cachePath}</code>
+                  </Tooltip>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {!clearingTargetMissing && (
+          <Alert color="yellow" icon={null}>
+            <p className="text-sm">{t('management.cache.modal.clearSummary')}</p>
+          </Alert>
+        )}
+
+        {clearCacheError !== null && (
+          <Alert
+            color="error"
+            title={t('management.cache.errors.startCacheClearing')}
+            key={clearCacheError.attempt}
+          >
+            {clearCacheError.text}
+          </Alert>
+        )}
+      </ConfirmationModal>
+    </>
+  );
+};
+
+export default CacheManager;

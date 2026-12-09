@@ -1,0 +1,255 @@
+[meta]
+name = "Accessible - Protanopia"
+id = "accessible-protanopia"
+description = "Protanopia-accessible theme with neutral dark backgrounds and sapphire-amber accents"
+author = "System"
+version = "2.3.5"
+isDark = true
+sharpCorners = false
+basedOn = "dark-default"
+
+[colors]
+# Core colors - Sapphire blue primary, Okabe-Ito amber secondary, vivid teal accent
+primaryColor = "#2563eb"       # Sapphire blue
+secondaryColor = "#e69f00"     # Warm amber (Okabe-Ito standard)
+accentColor = "#0891b2"        # Vivid teal-cyan
+
+# Backgrounds - Neutral dark gray (VSCode-inspired)
+bgPrimary = "#1e1e1e"          # VSCode dark background
+bgSecondary = "#252526"        # VSCode sidebar
+bgTertiary = "#2d2d2d"         # Slightly lighter gray
+bgHover = "#3c3c3c"            # Hover state gray
+bgElevated = "#222223"         # Slightly lighter than bgPrimary
+bgSurface = "#2a2a2b"          # Surface within elevated panels
+bgSurfaceHover = "#3a3a3b"     # Hover on surface elements
+bgSurfaceActive = "#3a3a3b"    # Active/pressed surface elements
+bgOverlay = "rgba(0,0,0,0.6)"  # Backdrop overlay
+
+# Text - Clean neutral tones
+textPrimary = "#e0e0e0"        # Light gray
+textSecondary = "#b0b0b0"      # Medium gray
+textMuted = "#808080"          # Muted gray
+textAccent = "#60a5fa"         # Bright blue accent
+textPlaceholder = "#5a5a5a"    # Placeholder gray
+
+# Drag handle
+dragHandleColor = "#5a5a5a"    # Matches textPlaceholder
+dragHandleHover = "#60a5fa"    # Matches textAccent
+
+# Borders - Neutral gray
+borderPrimary = "#333333"      # Dark border
+borderSecondary = "#444444"    # Medium border
+borderFocus = "#2563eb"        # Sapphire focus ring
+borderElevated = "#3a3a3a"     # Borders within elevated panels
+borderHover = "#505050"        # Border hover state
+borderWell = "#373737"         # Recessed well edge
+
+# Navigation - Neutral dark tones
+navBg = "#1b1b1b"              # Dark navigation background
+navBorder = "#333333"          # Nav border
+navTabActive = "#2563eb"       # Sapphire active tab
+navTabInactive = "#808080"     # Muted inactive
+navTabHover = "#e0e0e0"        # Light gray hover
+navTabActiveBorder = "#2563eb" # Sapphire border
+floatingIconColor = "#2563eb"  # Header icon matches primary
+navMobileMenuBg = "#1b1b1b"   # Match nav bg
+navMobileItemHover = "#2d2d2d" # Gray hover
+
+# Status colors - All clearly distinct, Okabe-Ito inspired (no red/green)
+success = "#0072B2"            # Ocean blue (distinct from sapphire primary)
+successBg = "#0a2540"          # Dark ocean bg
+successText = "#56B4E9"        # Light sky blue
+warning = "#e69f00"            # Amber (Okabe-Ito)
+warningBg = "#3d2f00"          # Dark amber bg
+warningText = "#fcd34d"        # Bright yellow
+error = "#CC79A7"              # Mauve/pink (Okabe-Ito, visible to protanopes)
+errorBg = "#3d1f35"            # Dark mauve bg
+errorText = "#e8a4c8"          # Light pink
+info = "#0891b2"               # Teal
+infoBg = "#0a2a35"             # Dark teal bg
+infoText = "#67e8f9"           # Light cyan
+waiting = "#b3a7d6"            # Light dusty violet - much lighter/less saturated than the mauve error (protanopia-safe via luminance)
+waitingBg = "#262138"            # Dark violet-slate background
+waitingText = "#d6cdf0"          # Pale violet text
+
+# Service colors - calm 25-color set, protanopia-safe (Okabe-Ito derived blue/violet/mauve/gold ladders separated by lightness, verified with CVD simulation)
+steamColor = "#1583c9"         # Ocean blue
+epicColor = "#e6a2c9"          # Soft mauve pink
+originColor = "#dcab42"        # Warm amber
+blizzardColor = "#6cb8ee"      # Sky blue
+wsusColor = "#a78fe4"          # Soft violet
+riotColor = "#bc6224"          # Muted vermillion
+xboxColor = "#e5d468"          # Soft lemon
+ubisoftColor = "#f7c0de"       # Light pink
+
+# Additional service colors - 17 more cache services on the same protanopia-safe lightness ladders
+arenanetColor = "#188f5d"       # Emerald green
+bsgColor = "#1a7e84"            # Deep teal
+cityofheroesColor = "#9cd4f7"   # Pale sky
+codColor = "#a0790f"            # Dark bronze
+daybreakColor = "#f3d6e1"       # Petal pink
+frontierColor = "#c8a87a"       # Soft sand
+neverwinterColor = "#664ba8"    # Deep violet
+nexusmodsColor = "#c29224"      # Gold
+nintendoColor = "#ecdf9e"       # Pale straw
+pathofexileColor = "#7f3369"    # Dark plum
+renegadexColor = "#9a9a9a"      # Neutral gray
+sonyColor = "#324b8c"           # Muted navy
+squareColor = "#c06e9e"         # Dusty magenta
+tesoColor = "#c6b7a4"           # Warm greige
+testColor = "#615d53"           # Dark warm gray (neutral)
+warframeColor = "#219bb4"       # Cyan teal
+wargamingColor = "#a2486f"      # Deep raspberry
+
+# Components - Neutral gray cards
+cardBg = "#252526"             # Card background
+cardBorder = "#333333"         # Card border
+cardOutline = "#2563eb"        # Sapphire outline
+buttonBg = "#2563eb"           # Sapphire button
+buttonHover = "#1d4ed8"        # Darker sapphire hover
+buttonText = "#ffffff"         # White text
+inputBg = "#2d2d2d"            # Input background
+inputBorder = "#444444"        # Input border
+inputFocus = "#2563eb"         # Sapphire focus
+checkboxAccent = "#2563eb"     # Sapphire checkbox
+checkboxBorder = "#444444"     # Checkbox border
+checkboxBg = "#252526"         # Checkbox background
+checkboxCheckmark = "#ffffff"  # White checkmark
+checkboxShadow = "none"
+checkboxHoverShadow = "0 0 0 3px rgba(37, 99, 235, 0.15)"
+checkboxHoverBg = "#2d2d2d"    # Hover background
+checkboxFocus = "#2563eb"      # Sapphire focus
+sliderAccent = "#2563eb"       # Sapphire slider
+sliderThumb = "#2563eb"        # Sapphire thumb
+sliderTrack = "#2d2d2d"        # Track
+progressBg = "#2d2d2d"         # Progress background
+badgeBg = "#2563eb"            # Sapphire badge
+badgeText = "#ffffff"          # White badge text
+progressBar = "#2563eb"        # Sapphire progress bar
+
+# Hit rate - 3 clearly distinct levels: blue / amber / mauve
+hitRateHighBg = "#0a2540"      # Dark ocean blue
+hitRateHighText = "#56B4E9"    # Light sky blue
+hitRateMediumBg = "#3d2f00"    # Dark amber
+hitRateMediumText = "#fcd34d"  # Bright yellow
+hitRateLowBg = "#3d1f35"       # Dark mauve
+hitRateLowText = "#e8a4c8"     # Light pink
+hitRateWarningBg = "#3d1f35"   # Dark mauve (matches low)
+hitRateWarningText = "#e8a4c8" # Light pink (matches low)
+
+# Action buttons - Amber reset, Sapphire process, Mauve delete
+actionResetBg = "#e69f00"      # Amber reset
+actionResetHover = "#cc8c00"   # Darker amber
+actionProcessBg = "#2563eb"    # Sapphire process
+actionProcessHover = "#1d4ed8" # Darker sapphire
+actionDeleteBg = "#CC79A7"     # Mauve delete (visible to protanopes)
+actionDeleteHover = "#b5608f"  # Darker mauve
+
+# Icon backgrounds - 10 ALL distinct colors
+iconBgBlue = "#2563eb"         # Sapphire blue
+iconBgGreen = "#0891b2"        # Teal (replaces green)
+iconBgEmerald = "#0072B2"      # Ocean blue (replaces emerald)
+iconBgPurple = "#7c3aed"       # Vivid violet
+iconBgIndigo = "#CC79A7"       # Mauve pink
+iconBgOrange = "#e69f00"       # Warm amber
+iconBgYellow = "#F0E442"       # Bright yellow (Okabe-Ito)
+iconBgCyan = "#56B4E9"         # Sky blue
+iconBgTeal = "#009E73"         # Bluish green (Okabe-Ito)
+iconBgRed = "#D55E00"          # Burnt orange (replaces red)
+
+# Chart colors - 8 ALL distinct, Okabe-Ito inspired palette
+chartColor1 = "#2563eb"        # Sapphire blue
+chartColor2 = "#e69f00"        # Warm amber
+chartColor3 = "#56B4E9"        # Sky blue
+chartColor4 = "#CC79A7"        # Mauve pink
+chartColor5 = "#D55E00"        # Burnt orange
+chartColor6 = "#F0E442"        # Bright yellow
+chartColor7 = "#7c3aed"        # Vivid violet
+chartColor8 = "#0891b2"        # Teal
+gameColor1 = "#2563eb"
+gameColor2 = "#0891b2"
+gameColor3 = "#d97706"
+gameColor4 = "#7c3aed"
+gameColor5 = "#0d9488"
+gameColor6 = "#ca8a04"
+gameColor7 = "#4f46e5"
+gameColor8 = "#06b6d4"
+gameColor9 = "#9333ea"
+gameColor10 = "#b45309"
+gameColor11 = "#0e7490"
+gameColor12 = "#a16207"
+gameColor13 = "#6d28d9"
+gameColor14 = "#0284c7"
+gameColor15 = "#7e22ce"
+gameColor16 = "#d97706"
+gameColor17 = "#1d4ed8"
+gameColor18 = "#0c4a6e"
+gameColor19 = "#92400e"
+gameColor20 = "#5b21b6"
+gameColorOther = "#6b7280"
+chartBorderColor = "#1b1b1b"   # Dark border
+chartGridColor = "#333333"     # Grid lines
+chartTextColor = "#808080"     # Muted gray
+chartCacheHitColor = "#0072B2" # Ocean blue for hits
+chartCacheMissColor = "#e69f00" # Amber for misses
+
+# Scrollbar - Neutral gray
+scrollbarTrack = "#252526"     # Dark track
+scrollbarThumb = "#444444"     # Thumb
+scrollbarHover = "#555555"     # Lighter hover
+
+# Access indicators - Blue for public, Amber for secured
+publicAccessBg = "rgba(0, 114, 178, 0.2)"
+publicAccessText = "#56B4E9"            # Sky blue
+publicAccessBorder = "rgba(0, 114, 178, 0.3)"
+securedAccessBg = "rgba(230, 159, 0, 0.2)"
+securedAccessText = "#fcd34d"           # Bright yellow
+securedAccessBorder = "rgba(230, 159, 0, 0.3)"
+
+# Session colors - Sapphire / Teal / Amber
+userSessionColor = "#2563eb"            # Sapphire
+userSessionBg = "rgba(37, 99, 235, 0.15)"
+guestSessionColor = "#0891b2"           # Teal
+guestSessionBg = "rgba(8, 145, 178, 0.15)"
+activeSessionColor = "#e69f00"          # Amber
+activeSessionBg = "rgba(230, 159, 0, 0.15)"
+
+# Event colors - Matches chart colors for consistency
+eventColor1 = "#2563eb"        # Sapphire blue
+eventColor2 = "#e69f00"        # Warm amber
+eventColor3 = "#56B4E9"        # Sky blue
+eventColor4 = "#CC79A7"        # Mauve pink
+eventColor5 = "#D55E00"        # Burnt orange
+eventColor6 = "#F0E442"        # Bright yellow
+eventColor7 = "#7c3aed"        # Vivid violet
+eventColor8 = "#0891b2"        # Teal
+
+# Firework/celebration colors - Festive blues, ambers, purples (no red/green)
+fireworkColor1 = "#2563eb"     # Sapphire blue
+fireworkColor2 = "#e69f00"     # Warm amber
+fireworkColor3 = "#56B4E9"     # Sky blue
+fireworkColor4 = "#F0E442"     # Bright yellow
+fireworkColor5 = "#CC79A7"     # Mauve pink
+fireworkColor6 = "#0891b2"     # Teal
+fireworkColor7 = "#7c3aed"     # Vivid violet
+fireworkColor8 = "#ffffff"     # Bright white
+fireworkRocketColor = "#2563eb"  # Sapphire rocket body
+fireworkGlowColor = "#56B4E9"    # Sky blue glow
+rocketFlameColor = "#e69f00"     # Amber rocket exhaust (Okabe-Ito)
+rocketFlameCoreColor = "#F0E442" # Hotter yellow core (Okabe-Ito)
+
+[css]
+content = """
+/* Midnight Sapphire - Protanopia Accessible Theme */
+/* Rich navy backgrounds with warm amber accents */
+/* Okabe-Ito inspired palette - fully visible without red cones */
+
+*::-webkit-scrollbar-thumb {
+  background: #444444;
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #555555;
+}
+"""

@@ -1,0 +1,247 @@
+/* ==============================================
+ * ANIMATIONS - All @keyframes and animation classes
+ * ============================================== */
+
+/* Chart Animations */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Shared 0-360 rotation for spinner/refresh glyphs (replaces the per-file widgetSpin /
+   active-rotate-slow copies). */
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes dropdownSlide {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==============================================
+ * Notification status colors
+ * The one status -> color map for the full card and the compact strip. The card root and
+ * every strip segment carry `notification-status--<variant>` (the variant from
+ * getNotificationVariant), and everything they draw in their status reads these two
+ * properties: the card's left border and icon, the progress fill and sweep, the strip
+ * segment and its glow.
+ * ============================================== */
+.notification-status--success {
+  --notification-status-color: var(--theme-success);
+  --notification-status-glow: var(--theme-success-glow);
+}
+
+.notification-status--error {
+  --notification-status-color: var(--theme-error);
+  --notification-status-glow: var(--theme-error-glow);
+}
+
+.notification-status--warning {
+  --notification-status-color: var(--theme-warning);
+  --notification-status-glow: var(--theme-warning-glow);
+}
+
+.notification-status--info {
+  --notification-status-color: var(--theme-info);
+  --notification-status-glow: var(--theme-info-glow);
+}
+
+.notification-status--waiting {
+  --notification-status-color: var(--theme-waiting);
+  --notification-status-glow: var(--theme-waiting-glow);
+}
+
+.notification-status--repairing {
+  --notification-status-color: var(--theme-repairing);
+  --notification-status-glow: var(--theme-repairing-glow);
+}
+
+/* The gray a stopped run is drawn in has no -glow sibling, so it borrows the muted tier of the
+   same color. That tier is fainter than the shared glow alpha, which suits the one status that
+   is deliberately quiet. */
+.notification-status--neutral {
+  --notification-status-color: var(--theme-text-secondary);
+  --notification-status-glow: var(--theme-text-secondary-muted);
+}
+
+/* ==============================================
+ * Universal notification progress bar
+ * One track shared by every notification type. The fill color comes from the card's
+ * status color via --notification-status-color, so the bar always matches the border
+ * and icon (blue running, green completed, red failed, gray canceled, purple waiting).
+ * ============================================== */
+.notification-progress-track {
+  position: relative;
+  width: 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--theme-bg-tertiary);
+}
+
+/* Determinate: the width is set per render from the operation's percentage, so it is
+   eased rather than snapped - server checkpoints land every few hundred ms. */
+.notification-progress-fill {
+  width: var(--progress-width);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--notification-status-color, var(--theme-info));
+  transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Indeterminate: constant-velocity sweep. The bar leaves the right edge exactly as the
+   next one enters from the left, so the loop has no visible restart or easing hitch. */
+@keyframes notificationProgressIndeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+.notification-progress-indeterminate {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--notification-status-color, var(--theme-info));
+  animation: notificationProgressIndeterminate 1.4s linear infinite;
+}
+
+/* Progress fills that are keyed by an item id REMOUNT when the item changes; without an
+   enter animation the new bar paints at the previous bar's width and then jumps. Growing
+   the width from 0 to its target on mount reads as "a new item is starting" instead of a
+   snap-back. `backwards` applies the 0 start before the first frame paints. Pair with a
+   --progress-width custom property set on the element. */
+@keyframes progressBarEnter {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--progress-width);
+  }
+}
+
+.animate-progress-bar-enter {
+  animation: progressBarEnter 0.45s ease-out backwards;
+}
+
+/* Section and placeholder entrances inside a page. Every fade in the app runs the same 150 ms, so
+   no part of a page lags behind the rest; pages themselves swap without a fade. */
+.animate-fade-in {
+  animation: fadeIn 0.15s ease-out;
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.15s ease-out;
+}
+
+/* A list-detail pick swapping its detail pane in place: opacity only, short enough to read as one. */
+.animate-fade-in-fast {
+  animation: fadeIn 0.15s ease-out;
+}
+
+/* Respect reduced-motion: skip the tab/section fade-in entrance animations. */
+@media (prefers-reduced-motion: reduce) {
+  .notification-progress-fill {
+    transition: none;
+  }
+
+  .notification-progress-indeterminate {
+    left: 0;
+    width: 100%;
+    transform: none;
+    animation: none;
+  }
+
+  .animate-fade-in,
+  .animate-fadeIn,
+  .animate-fade-in-fast {
+    animation: none;
+  }
+
+  .animate-progress-bar-enter {
+    animation: none;
+  }
+}
+
+/* Highlight glow - draws the user's eye to an element. Apply .glow-pulse or
+   .glow-pulse-subtle to any element (or use flashHighlight in utils/highlightGlow.ts,
+   which also removes the class when the animation finishes). */
+@keyframes highlightGlowPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 2px 0 var(--theme-primary-strong);
+  }
+  50% {
+    box-shadow: 0 0 16px 4px var(--theme-glow-intense);
+  }
+}
+
+/* Subtle variant - smaller blur/spread for bulk acknowledgments (e.g. Reset to
+   Defaults flashing every schedule card at once). */
+@keyframes highlightGlowPulseSubtle {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 8px 1px var(--theme-primary-strong);
+  }
+}
+
+/* Shared opacity pulse for "live"/"in progress" indicators - live-download dots,
+   skeleton placeholders, scanning ribbon segments. Defined once here because
+   keyframe names are global; each consumer sets its own duration and easing, and
+   each keeps its own prefers-reduced-motion opt-out next to the element it
+   belongs to. */
+@keyframes opacityPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Two pulses for navigate-style jumps to a single target. */
+.glow-pulse {
+  animation: highlightGlowPulse 1000ms cubic-bezier(0.4, 0, 0.6, 1) 2;
+  will-change: box-shadow;
+}
+
+/* One quick pulse when many elements flash at once as an acknowledgment. */
+.glow-pulse-subtle {
+  animation: highlightGlowPulseSubtle 1400ms cubic-bezier(0.4, 0, 0.6, 1) 1;
+  will-change: box-shadow;
+}

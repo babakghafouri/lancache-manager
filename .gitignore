@@ -1,0 +1,153 @@
+# Loose root-level UI review screenshots
+/*.png
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# This source directory shares its name with runtime log directories.
+!Api/LancacheManager/Infrastructure/Services/Logs/
+!Api/LancacheManager/Infrastructure/Services/Logs/*.cs
+
+# Visual Studio cache/options
+.vs/
+.vscode/
+
+# .NET Core
+project.lock.json
+project.fragment.lock.json
+artifacts/
+*.AssemblyInfo.cs
+*.AssemblyInfoInputs.cache
+*.assets.cache
+*.GeneratedMSBuildEditorConfig.editorconfig
+*.genruntimeconfig.cache
+*.GlobalUsings.g.cs
+*.MvcApplicationPartsAssemblyInfo.cache
+*.MvcApplicationPartsAssemblyInfo.cs
+*.sourcelink.json
+*.csproj.CoreCompileInputs.cache
+*.csproj.FileListAbsolute.txt
+*.csproj.nuget.*
+*.csproj.AssemblyReference.cache
+
+# Build outputs
+*.dll
+*.exe
+*.pdb
+!**/Migrations/*.dll
+
+# Cache files
+*.cache
+*.cache.json
+*.Up2Date
+
+# SQLite database files (development)
+*.db
+*.db-shm
+*.db-wal
+lancache-manager-dev.db*
+
+# User-specific files
+*.user
+*.userosscache
+*.sln.docstates
+
+# Temporary files
+*.tmp
+*.tmp.*
+*.temp
+*.corruption_tmp.*
+*.bak
+bulk_processing.marker
+logposition.txt
+
+# Static web assets
+staticwebassets/
+
+# Frontend build outputs
+Web/dist/
+*.map
+
+# Built frontend assets in API wwwroot
+Api/LancacheManager/wwwroot/assets/
+Api/LancacheManager/wwwroot/*.html
+Api/LancacheManager/wwwroot/*.js
+Api/LancacheManager/wwwroot/*.css
+
+# Node.js dependencies
+node_modules/
+**/node_modules/
+# Root package files (husky only - not needed in repo)
+/package.json
+/package-lock.json
+.husky/
+
+# Security - API Keys and Authentication
+api_key.txt
+/data/api_key.txt
+**/api_key.txt
+
+# Device registrations
+devices/
+/data/devices/
+**/devices/
+**/devices/*.json
+
+# Other data files that might contain sensitive info
+/data/
+operation_states.json
+steam_depot_mappings.json
+steam_applist.json
+
+# Documentation (local-only; only images are tracked because README references them)
+docs/*
+!docs/images/
+
+# Development tools and temporary files
+rustup-init.exe
+*.backup.json
+
+# Cache directory (root level only, not src/components/*/cache/)
+/cache/
+
+# Steam LANCache Prefill tool
+steam-lancache-prefill/
+
+# Rust build artifacts
+rust-processor/target/
+
+# Build test artifacts
+build-test/
+_verify_bin/
+/.artifacts/
+
+# Test reports and coverage
+[Tt]est[Rr]esults/
+*.trx
+*.coverage
+*.coveragexml
+/coverage/
+Web/coverage/
+Web/test-results/
+Web/playwright-report/
+Web/blob-report/
+Web/playwright/.auth/
+
+# TypeScript incremental build cache
+*.tsbuildinfo
+
+# Generated documentation site (built from the READMEs by docs-site/build.py)
+docs-site/generated/

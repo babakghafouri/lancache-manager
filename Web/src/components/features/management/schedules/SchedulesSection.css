@@ -1,0 +1,2084 @@
+.schedules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.schedules-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.schedules-section-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+/* On phones, stack the header sections vertically. The two actions also stack (rather than
+   sharing one row at flex: 1 each) because "Reset to Defaults" is more than twice the length of
+   "Run All" - an even 50/50 split wrapped that label to two lines while its sibling stayed on
+   one, so the pair rendered at visibly different heights. Full-width stacked buttons keep both
+   single-line and the same height regardless of label length. */
+@media (max-width: 639.98px) {
+  .schedules-section-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .schedules-section-actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+
+  .schedules-section-actions > * {
+    width: 100%;
+  }
+}
+
+/* Loading / Error States */
+.schedules-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+}
+
+/* ===== Schedule list =====
+   One divided list for every single-service schedule: a card-level surface sitting
+   directly on the page, replacing the old two-column card grid whose stretched rows
+   left short cards with large empty voids. The scheduled-prefill card below keeps its
+   own full-width Card. No overflow: hidden here - the per-row HighlightGlow flash is
+   an outward box-shadow that a clipping container would swallow - so the head strip
+   and last row carry their own inset corner radii instead, the same recipe the
+   scheduled-prefill table already uses. */
+.schedule-table {
+  background: var(--theme-card-bg);
+  border: 1px solid var(--theme-border-primary);
+  border-radius: var(--theme-border-radius);
+}
+
+/* Shared column grid for the head strip and every row: task identity, the two
+   readouts, the interval picker, then the actions cluster.
+   Every track is width-deterministic (fr or fixed rem) on purpose: the head and each
+   row are SEPARATE grids sharing this template, so a content-sized track (auto /
+   max-content) would resolve differently in the head (empty actions cell) than in the
+   rows and shear every column edge - that was exactly the header-vs-value
+   misalignment bug on the readout columns. */
+.schedule-table-cols {
+  /* The 768-1023px band drops the gap back to a compact value below - extra air
+     otherwise comes straight out of the flexible text columns, crushing the task
+     cell on tablets. */
+  --schedule-col-gap: 1.25rem;
+  display: grid;
+  grid-template-columns:
+    minmax(0, 2.6fr) minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(10rem, 11.5rem)
+    6rem;
+  gap: var(--schedule-col-gap);
+  align-items: center;
+  padding: 0 1rem;
+}
+
+/* Type comes from the shared .caps-label (added on the element). */
+.schedule-table-head {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  background: var(--theme-bg-tertiary);
+  /* Inset by the container's 1px border so the fill never pokes past the rounding. */
+  border-radius: var(--theme-border-radius-inner) var(--theme-border-radius-inner) 0 0;
+}
+
+.schedule-row {
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
+  min-height: 3.75rem;
+}
+
+.schedule-row--interactive {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+/* Only on real hover devices. On touch, :hover sticks after the tap that expands a
+   row, leaving the open row showing a light highlight until the next tap elsewhere. */
+@media (hover: hover) {
+  .schedule-row--interactive:hover {
+    background-color: var(--theme-bg-tertiary);
+  }
+}
+
+/* Bottom corners: the last item's row fill (resting or hover) and, when that item is
+   expanded, its detail well form the container's bottom edge. */
+.schedule-table > :last-child .schedule-item:not(.schedule-item--open) .schedule-row {
+  border-radius: 0 0 var(--theme-border-radius-inner) var(--theme-border-radius-inner);
+}
+
+.schedule-table > :last-child .schedule-row-detail {
+  border-radius: 0 0 var(--theme-border-radius-inner) var(--theme-border-radius-inner);
+}
+
+/* Disabled schedule (interval 0): dim the informational cells only - the interval
+   picker and actions stay fully legible since they are the way back out. */
+.schedule-row--dimmed .schedule-cell-task,
+.schedule-row--dimmed .schedule-cell-last,
+.schedule-row--dimmed .schedule-cell-next {
+  opacity: 0.55;
+}
+
+.schedule-cell-task {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.schedule-task-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.schedule-task-name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+.schedule-task-help {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* Settings-at-a-glance pills under the task name: one horizontal row of FIXED-WIDTH
+   slots, not content-sized chips, so pill N sits at the same x with the same width in
+   every row whatever each label's length. (A grid with auto-fill tracks collapses to
+   one column here - the task cell's width is indefinite during flex layout - which
+   stacked the pills vertically; fixed-width flex slots keep the row horizontal and
+   wrap only when the cell genuinely runs out of room.) */
+.schedule-task-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.125rem;
+  min-width: 0;
+}
+
+.schedule-flag-slot {
+  display: flex;
+  width: 6.5rem;
+  flex-shrink: 0;
+}
+
+.schedule-task-flags .schedule-task-flag {
+  width: 100%;
+  /* Height in the shared rule, not per variant: the outline variants carry a border
+     the filled ones don't, which otherwise leaves sibling pills 2px apart in height. */
+  height: 1.125rem;
+  justify-content: center;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Tooltip wrappers around row text need an inline footprint so the hover area hugs
+   the text instead of stretching to the cell edge. */
+.schedule-countdown-slot,
+.schedule-action-slot {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.schedule-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.schedule-cell-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+@media (hover: hover) {
+  /* Run Now is the row's primary action; its hover picks up the accent. */
+  .schedule-run-now:hover:not(:disabled) {
+    background-color: var(--theme-bg-hover);
+    color: var(--theme-text-accent);
+  }
+}
+
+/* The run button's text label only exists on folded mobile tiles (see the 767px
+   block); in the desktop table the play glyph alone is the whole button. */
+.schedule-run-label {
+  display: none;
+}
+
+/* Recessed settings well under the row. Opening it only grows this item downward -
+   no other row or column moves. */
+.schedule-row-detail {
+  background: var(--theme-bg-tertiary);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* One-line service summary at the top of the detail well. */
+.schedule-detail-summary {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+  line-height: 1.45;
+}
+
+/* Fixed label column + fixed control column, grouped left with a single gap - NOT
+   space-between - so every row's control starts at the same x and shares one width. */
+.schedule-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.schedule-detail-label {
+  width: 10.5rem;
+  flex-shrink: 0;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-secondary);
+}
+
+.schedule-detail-control {
+  display: flex;
+  align-items: center;
+  width: 19rem;
+  max-width: 100%;
+}
+
+.schedule-detail-nav {
+  display: flex;
+}
+
+/* Only the incremental check puts a help trigger in the label slot, so the inline
+   alignment is scoped here instead of being added to every detail label. Compounds
+   .schedule-detail-label so the display change wins regardless of chunk order. */
+.schedule-detail-label.schedule-detail-label-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Steam's answer to the check. It renders inside the expanded detail well, which is
+   already bg-tertiary, so the panel steps up to the control tone rather than repeating
+   its parent's background - .well-surface alone would be invisible here. The width
+   matches the cluster that asked for it (label 10.5rem + gap 1rem + control 19rem), so
+   the answer lines up under the button instead of running the whole page width. */
+.well-surface.incremental-check-result {
+  background: var(--theme-bg-surface);
+  max-width: 30.5rem;
+}
+
+/* Sentence left, the close control on the right of the same line. Aligned to the top so the
+   glyph stays beside the first line when Steam's error text wraps underneath it. */
+.incremental-check-verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.incremental-check-verdict-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Quiet by default: no background and no border until it is pointed at, so the answer keeps
+   the eye and the close sits back. The negative margins pull the 2rem square footprint back
+   into the panel padding, which keeps a one-line verdict from growing a row taller than the
+   sentence in it. */
+.incremental-check-dismiss {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin: -0.25rem -0.25rem -0.25rem 0;
+  border: none;
+  background: transparent;
+  color: var(--theme-text-muted);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.incremental-check-dismiss:hover {
+  background-color: var(--theme-bg-hover);
+  color: var(--theme-text-primary);
+}
+
+.incremental-check-dismiss:focus-visible {
+  color: var(--theme-text-primary);
+}
+
+/* Pressed reads as an accent tint rather than another gray, because the grays either side of
+   this panel run in opposite directions in the two themes and a neutral press would land
+   lighter than hover in one of them. The tint is translucent, so it holds in both. */
+.incremental-check-dismiss:active {
+  background-color: var(--theme-primary-on-bg-hover);
+  color: var(--theme-text-primary);
+}
+
+.incremental-check-line {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-secondary);
+  line-height: 1.45;
+}
+
+/* Steam's own failure text, sitting under the line it explains. Long enough to need
+   wrapping on its own hostnames and timeouts. */
+.incremental-check-error {
+  margin: 0.375rem 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* Label left, figure right: two facts at most, and one of them can be hidden, so they
+   read as a short list rather than a grid of tiles. */
+.incremental-check-figure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.incremental-check-value {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+}
+
+/* Below the desktop table width each row folds into a tile: identity across the top,
+   the readouts pairing up beneath it with their own caps labels (the head strip stays
+   for screen readers only), then the interval and actions each take a full line. */
+@media (max-width: 767.98px) {
+  /* Both schedule tables fold the same way at this width: the header strip stops being
+     a visible column ruler and stays only for screen readers, with the visible per-cell
+     labels taking over. Same treatment, so one rule covers both heads. */
+  .schedule-table-head,
+  .scheduled-prefill-schedule-table__head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* The head strip is sr-only here, so the divided-list divider it would sit above
+     lands on top of the first visible row as a stray hairline against the card's own
+     top border. Drop that one divider; the folded row tiles are separated by their
+     own vertical air, not this line. */
+  .schedule-table.divided-list > :nth-child(2) {
+    border-top: none;
+  }
+
+  .schedule-table-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* Taller than the desktop rows on purpose: each folded row reads as its own card
+       here, so the extra top/bottom air is what separates it from its neighbors. */
+    padding-top: 1.25rem;
+    padding-bottom: 1.25rem;
+  }
+
+  .schedule-cell-task,
+  .schedule-cell-interval,
+  .schedule-cell-actions {
+    grid-column: 1 / -1;
+  }
+
+  .schedule-cell-actions {
+    gap: 0.5rem;
+  }
+
+  /* Run Now regains its label and field chrome on the folded tiles: an unlabeled
+     ghost glyph floating in a mostly-empty line read as decoration, and stretching
+     the button restores the full-width tap target the fold had before the icon
+     pass. The slot is the flex item (Tooltip wraps the button), so it stretches
+     and the button fills it. */
+  .schedule-cell-actions > .schedule-action-slot {
+    flex: 1 1 auto;
+  }
+
+  /* Compounded past `button.button-press.btn-icon-square:not(.btn-icon-square--sm)` in
+     buttons.css, which pins an icon-square to 44x44 below 640px so its two axes stay equal.
+     That rule carries an element selector and would otherwise outweigh a three-class
+     selector here, squeezing this stretched button back to a 44px box with the label
+     spilling out either side. The touch floor is not lost: min-height still applies. */
+  .schedule-cell-actions button.schedule-run-now.btn-icon-square.pointer-target-44 {
+    width: 100%;
+    height: auto;
+    background-color: var(--theme-bg-surface);
+    border: 1px solid var(--theme-border-secondary);
+    color: var(--theme-text-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+  }
+
+  .schedule-run-now .schedule-run-icon {
+    display: none;
+  }
+
+  .schedule-run-now .schedule-run-label {
+    display: inline;
+  }
+
+  /* Base type from shared .caps-label; this label reads at weight 500 not 600.
+     Compounded so the weight wins regardless of bundle order (see patterns.css). */
+  .caps-label.schedule-cell-label {
+    font-weight: 500;
+  }
+
+  .schedule-detail-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+
+  .schedule-detail-label {
+    width: auto;
+  }
+
+  .schedule-detail-control {
+    width: 100%;
+  }
+}
+
+@media (min-width: 768px) {
+  .schedule-cell-label {
+    display: none;
+  }
+}
+
+/* Tablet band: compact gap - see the knob comment above. */
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .schedule-table-cols {
+    --schedule-col-gap: 0.75rem;
+  }
+}
+
+/* 339px, not 379: mainstream phones (360/375 CSS px) must keep the paired 2-col
+   readouts above - only genuinely narrow screens fall back to one column. */
+@media (max-width: 339px) {
+  .schedule-table-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Individual Schedule Card - Card component provides bg, border, radius, padding */
+.schedule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Wraps the parts of a schedule card's body that should dim together when the
+   schedule is disabled (interval 0). Split into more than one instance per card
+   so content that must stay clickable/legible - the scheduled prefill Configure
+   button and its "no services enabled" warning - can sit outside the wrapper
+   instead of inheriting the dim: opacity on an ancestor cannot be undone by a
+   descendant's own opacity, so exclusion requires the dimmed content to live in
+   a separate subtree rather than a CSS-only override. */
+.schedule-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Disabled state - service interval is 0 or startup-only */
+.schedule-card-disabled {
+  opacity: 0.55;
+}
+
+.schedule-card-disabled:hover {
+  opacity: 0.7;
+}
+
+/* Card Header */
+.schedule-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.schedule-card-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.schedule-card-name {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.schedule-card-description {
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+  margin: 0;
+  line-height: 1.4;
+  /* Two-line backstop. The card shows the short summary key (full description
+     lives in the (?) popover), so this only guards long translations. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Full, unclamped copy of the description shown inside the (?) HelpPopover, above the
+   more-frequent / less-frequent notes. */
+.schedule-help-description {
+  margin: 0 0 0.75rem;
+  color: var(--theme-text-secondary);
+}
+
+.schedule-timing-value {
+  font-size: var(--font-size-base);
+  color: var(--theme-text-secondary);
+}
+
+.schedule-countdown {
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, monospace;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--theme-text-accent);
+  letter-spacing: 0.02em;
+}
+
+.schedule-countdown.disabled {
+  color: var(--theme-text-muted);
+  font-weight: normal;
+}
+
+/* Scheduled prefill card detail */
+.scheduled-prefill-card-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 0.25rem;
+  min-width: 0;
+}
+
+/* Command strip: enabled-count summary on the left, Run Now + Configure on the right. */
+.scheduled-prefill-card-summary__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.scheduled-prefill-card-summary__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  /* Keeps the buttons pinned right even when the count line wraps above them. */
+  margin-left: auto;
+}
+
+@media (max-width: 639.98px) {
+  .scheduled-prefill-card-summary__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .scheduled-prefill-card-summary__actions > * {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .scheduled-prefill-card-summary__actions > div > div,
+  .scheduled-prefill-card-summary__actions button {
+    width: 100%;
+  }
+
+  .scheduled-prefill-card-summary__actions button {
+    min-height: 2.75rem;
+  }
+
+  /* Three equal columns leave "Add schedule" too little side space at 390 and 320, so Run all and
+     Actions keep the half-width pair and Add schedule takes its own full row under them. */
+  .scheduled-prefill-card-summary__add {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+
+  .scheduled-prefill-card-summary__add > div,
+  .scheduled-prefill-card-summary__add > div > div {
+    width: 100%;
+  }
+}
+
+.am-dropdown.scheduled-prefill-action-menu {
+  max-width: calc(100vw - 1rem);
+  max-height: calc(100vh - 1rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.am-dropdown.scheduled-prefill-action-menu > button,
+.am-dropdown.scheduled-prefill-action-menu > .action-menu-group > button {
+  min-width: 0;
+  min-height: 2.5rem;
+  padding-inline: 0.75rem;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.am-dropdown.scheduled-prefill-action-menu > button > svg,
+.am-dropdown.scheduled-prefill-action-menu > .action-menu-group > button > svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 639.98px) {
+  .am-dropdown.scheduled-prefill-action-menu > button,
+  .am-dropdown.scheduled-prefill-action-menu > .action-menu-group > button {
+    min-height: 2.75rem;
+  }
+}
+
+/* Toolbar: Run all, Add schedule and Actions share one width on desktop, wide enough for the
+   longest label and its chevron; phones use the layout above. */
+@media (min-width: 640px) {
+  .scheduled-prefill-card-summary__actions button {
+    width: 10rem;
+  }
+}
+
+/* The Services list and the Schedules list. Desktop: one aligned grid of rows under a single
+   header row, and both lists share one column template, so CONTAINER sits over NEXT RUN, ACCOUNT
+   over LAST RUN and the next-step buttons end on the same edge as the row menu squares. Both lists
+   sit on the card surface inside their own border, never on a fill that reads as the page. Below
+   768px the rows are hairline-divided under a one-line legend. */
+.scheduled-prefill-schedule-table {
+  --scheduled-prefill-schedule-cols: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 0.8fr)
+    minmax(0, 0.8fr) 11rem 2.5rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-schedule-table__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-schedule-table__cell--action {
+  align-items: flex-end;
+}
+
+/* RowActionsMenu draws a small square; inside this table the row menu is a 40px square (44px on
+   phones) so it lines up with the 40px controls beside it. */
+.scheduled-prefill-schedule-table__cell--action .btn-icon-square.btn-icon-square--sm {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+/* Service identity: brand icon tile beside the name, the meta line under the name. */
+.scheduled-prefill-schedule-table__cell--service {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.625rem;
+  row-gap: 0.25rem;
+  align-items: center;
+}
+
+/* Layout/radius from shared .icon-box; 2.25rem is between --sm/--md so size stays local. */
+.scheduled-prefill-schedule-table__service-icon {
+  grid-row: 1 / span 2;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: var(--theme-bg-tertiary);
+  color: var(--theme-text-secondary);
+}
+
+.scheduled-prefill-schedule-table--services .scheduled-prefill-schedule-table__service-icon {
+  grid-row: auto;
+}
+
+/* Brand tint per platform - the faint/base pairs come from the theme service, so every
+   theme keeps its own contrast. */
+.scheduled-prefill-platform--steam .scheduled-prefill-schedule-table__service-icon {
+  background: var(--theme-steam-faint);
+  color: var(--theme-steam);
+}
+
+.scheduled-prefill-platform--epic .scheduled-prefill-schedule-table__service-icon {
+  background: var(--theme-epic-faint);
+  color: var(--theme-epic);
+}
+
+.scheduled-prefill-platform--xbox .scheduled-prefill-schedule-table__service-icon {
+  background: var(--theme-xbox-faint);
+  color: var(--theme-xbox);
+}
+
+.scheduled-prefill-platform--battlenet .scheduled-prefill-schedule-table__service-icon {
+  background: var(--theme-blizzard-faint);
+  color: var(--theme-blizzard);
+}
+
+.scheduled-prefill-platform--riot .scheduled-prefill-schedule-table__service-icon {
+  background: var(--theme-riot-faint);
+  color: var(--theme-riot);
+}
+
+/* Long schedule names wrap; they are never cut off. */
+.scheduled-prefill-schedule-table__service-name {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.scheduled-prefill-schedule-table__meta {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+}
+
+.scheduled-prefill-schedule-table__fact {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-secondary);
+}
+
+.scheduled-prefill-schedule-table__meta .scheduled-prefill-schedule-table__fact {
+  color: inherit;
+}
+
+/* Phones read interval, next run and last run from this one line instead of three cells. */
+.scheduled-prefill-schedule-table__time-line {
+  display: none;
+  grid-column: 2;
+  font-size: var(--font-size-base);
+  color: var(--theme-text-muted);
+}
+
+/* Time values are static data, not controls: no hover / focus / pointer affordance.
+   Tabular figures come from shared .tabular-nums on the element. Wrap rather than
+   overflow on narrow widths. */
+.scheduled-prefill-schedule-table__value {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.scheduled-prefill-schedule-table__date {
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* The phone legend replaces the header row, which stays for screen readers only there. */
+.caps-label.scheduled-prefill-schedule-table__legend {
+  display: none;
+  margin: 0;
+  font-weight: 500;
+}
+
+/* The list shell shared by the Services and Schedules tables and the Activity run list: the card
+   surface inside its own border, striped rows on desktop, rows set apart by their padding on phones. */
+.scheduled-prefill-schedule-table,
+.scheduled-prefill-activity-runs__list {
+  border: 1px solid var(--theme-border-secondary);
+  border-radius: var(--theme-border-radius);
+}
+
+@media (min-width: 768px) {
+  /* Base type from shared .caps-label; this header reads at weight 500 not 600.
+     Compounded so the weight wins regardless of bundle order (see patterns.css). */
+  .caps-label.scheduled-prefill-schedule-table__head {
+    display: grid;
+    grid-template-columns: var(--scheduled-prefill-schedule-cols);
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.5rem 0.875rem;
+    background: var(--theme-bg-tertiary);
+    /* Inset by the container's 1px border so the fill never pokes past the rounding. */
+    border-radius: var(--theme-border-radius-inner) var(--theme-border-radius-inner) 0 0;
+    font-weight: 500;
+  }
+
+  .scheduled-prefill-schedule-table__row {
+    display: grid;
+    grid-template-columns: var(--scheduled-prefill-schedule-cols);
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.625rem 0.875rem;
+    transition: background-color 0.15s ease;
+  }
+
+  /* Services has four columns on the Schedules template: CONTAINER sits over STATUS, ACCOUNT spans
+     NEXT RUN and LAST RUN, and the next-step button spans the last two tracks so it ends on the row
+     menu edge. */
+  .scheduled-prefill-schedule-table--services
+    .scheduled-prefill-schedule-table__head
+    > :nth-child(3),
+  .scheduled-prefill-schedule-table--services .scheduled-prefill-schedule-table__cell--account {
+    grid-column: 3 / 5;
+  }
+
+  .scheduled-prefill-schedule-table--services .scheduled-prefill-schedule-table__head > :last-child,
+  .scheduled-prefill-schedule-table--services .scheduled-prefill-schedule-table__cell--next {
+    grid-column: 5 / -1;
+  }
+
+  .scheduled-prefill-schedule-table__cell--next {
+    align-items: flex-end;
+  }
+
+  .scheduled-prefill-schedule-table__cell--next button {
+    width: 7.5rem;
+  }
+
+  /* Zebra striping (matches the shared DataTable striped mode), counted over the data rows
+     only so the legend and head strip never shift it. No divider; the stripe separates rows. */
+  .scheduled-prefill-schedule-table__row:nth-child(even of .scheduled-prefill-schedule-table__row),
+  :is(.scheduled-prefill-activity-runs__list, .scheduled-prefill-activity-runs__list > ul)
+    > li:nth-child(even) {
+    background: var(--theme-bg-tertiary-muted);
+  }
+
+  .scheduled-prefill-schedule-table__row:hover,
+  :is(.scheduled-prefill-activity-runs__list, .scheduled-prefill-activity-runs__list > ul)
+    > li:hover {
+    background: var(--theme-bg-tertiary-muted);
+  }
+
+  .scheduled-prefill-schedule-table__row:nth-child(
+      even of .scheduled-prefill-schedule-table__row
+    ):hover,
+  :is(.scheduled-prefill-activity-runs__list, .scheduled-prefill-activity-runs__list > ul)
+    > li:nth-child(even):hover {
+    background: var(--theme-bg-tertiary-strong);
+  }
+
+  .scheduled-prefill-schedule-table__row:last-child {
+    border-radius: 0 0 var(--theme-border-radius-inner) var(--theme-border-radius-inner);
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .scheduled-prefill-schedule-table {
+    --scheduled-prefill-schedule-cols: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 0.8fr)
+      minmax(0, 0.8fr) 9.5rem 2.5rem;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .scheduled-prefill-schedule-table {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .caps-label.scheduled-prefill-schedule-table__legend {
+    display: block;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .scheduled-prefill-schedule-table__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    gap: 0.25rem 0.75rem;
+    align-items: center;
+    padding: 0.75rem;
+  }
+
+  .scheduled-prefill-schedule-table__service-icon {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .scheduled-prefill-schedule-table__time-line {
+    display: block;
+  }
+
+  /* The interval, next run and last run move into the time line on phones. */
+  .scheduled-prefill-schedule-table__cell--timing,
+  .scheduled-prefill-schedule-table__cell--interval,
+  .scheduled-prefill-schedule-table__relogin {
+    display: none;
+  }
+
+  .scheduled-prefill-schedule-table__cell--action .btn-icon-square.btn-icon-square--sm {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  /* Schedule rows: the status and time lines sit under the name, indented by the tile and its
+     gap; the row menu keeps its trailing column beside both lines. */
+  .scheduled-prefill-schedule-table__cell--status {
+    grid-column: 1;
+    margin-left: 2.625rem;
+  }
+
+  /* The service name joins the status line, so a schedule row keeps name, status and time on
+     three lines. */
+  .scheduled-prefill-schedule-table__cell--service > .scheduled-prefill-schedule-table__meta {
+    display: none;
+  }
+
+  .scheduled-prefill-schedule-table:not(.scheduled-prefill-schedule-table--services)
+    .scheduled-prefill-schedule-table__service-icon {
+    grid-row: auto;
+  }
+
+  .scheduled-prefill-schedule-table__cell--action {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  /* Services rows: tile and name beside the next-step button in a fixed trailing column, then
+     both facts on one line under the name that runs on under the button, so the two facts fit
+     one line at 320px. */
+  .scheduled-prefill-schedule-table--services .scheduled-prefill-schedule-table__row {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  /* Fills the first line beside the button, so the facts wrap to the second. */
+  .scheduled-prefill-schedule-table--services .scheduled-prefill-schedule-table__cell--service {
+    flex: 1 1 calc(100% - 6.75rem);
+  }
+
+  .scheduled-prefill-schedule-table__cell--next {
+    flex: 0 0 6rem;
+  }
+
+  /* Both facts start a second line, indented by the tile and its gap so they sit under the name. */
+  .scheduled-prefill-schedule-table__cell--container {
+    order: 1;
+    flex: 0 0 auto;
+    margin-left: 2.625rem;
+  }
+
+  .scheduled-prefill-schedule-table__cell--account {
+    order: 1;
+    flex: 1 1 0;
+  }
+
+  .scheduled-prefill-schedule-table__cell--next button {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+}
+
+@media (max-width: 359.98px) {
+  .schedule-card:has(.scheduled-prefill-card-summary) {
+    padding: 0.75rem;
+  }
+
+  /* The facts line gives up its indent so both facts keep one line at 320px. */
+  .scheduled-prefill-schedule-table__cell--container {
+    margin-left: 0;
+  }
+}
+
+.scheduled-prefill-card-summary__warning,
+.scheduled-prefill-card-summary__error,
+.scheduled-prefill-services__error {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.scheduled-prefill-card-summary__warning {
+  color: var(--theme-warning-text);
+}
+
+.scheduled-prefill-card-summary__error,
+.scheduled-prefill-services__error {
+  color: var(--theme-error-text);
+}
+
+.scheduled-prefill-services__error {
+  font-size: var(--font-size-base);
+}
+
+.scheduled-prefill-config-modal {
+  display: flex;
+  flex-direction: column;
+  /* flex-basis: 0 (the `flex: 1` shorthand), not `auto` - `auto` sizes from content first and, in
+     practice, does not reliably give ITS OWN children a definite height to resolve percentages
+     against (measured: children fell back to content height). A 0 basis makes this item's size
+     pure flex-grow, which propagates a definite height down the chain. */
+  flex: 1;
+  min-height: 0;
+  gap: 1.25rem;
+}
+
+.scheduled-prefill-platforms-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.scheduled-prefill-platforms__identity {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-platforms__identity-field {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-platforms__identity-field--enabled {
+  flex: 0 0 auto;
+}
+
+.scheduled-prefill-content-dialog .scheduled-prefill-platform-block {
+  padding: 1rem;
+  border: 1px solid var(--theme-border-secondary);
+  border-radius: var(--theme-border-radius);
+  min-width: 0;
+}
+
+.scheduled-prefill-record-games {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  min-width: 0;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .scheduled-prefill-record-games button {
+    width: 12rem;
+  }
+}
+
+.scheduled-prefill-record-games__select-help,
+.scheduled-prefill-record-games__select-help > span {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.scheduled-prefill-record-games__select-trigger {
+  border-radius: var(--theme-border-radius);
+}
+
+.scheduled-prefill-record-games__select-trigger:focus-visible {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
+}
+
+.scheduled-prefill-record-games__select-trigger--disabled > button {
+  pointer-events: none;
+}
+
+.scheduled-prefill-record-games__select {
+  gap: 0.5rem;
+}
+
+.scheduled-prefill-config-modal__scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* One scroll shell for every scheduler dialog. Modal's body wrapper is opted into
+   `bodyFlexLayout`, a flex column with no overflow of its own, so each level below fills it by
+   flex-grow (a percentage height resolved to the content height and brought back a second, native
+   scrollbar). The CustomScrollbar viewport is the only scroll owner; the header, the description
+   and the footer stay outside it. Content-sized up to the viewport; the editor keeps a working
+   minimum. */
+.scheduled-prefill-content-dialog {
+  --scheduled-prefill-available-height: calc(100dvh - 2rem);
+  height: auto;
+  max-height: var(--scheduled-prefill-available-height);
+}
+
+.scheduled-prefill-focused-dialog {
+  min-height: min(40rem, var(--scheduled-prefill-available-height));
+}
+
+.scheduled-prefill-content-dialog > .modal-body {
+  flex: 1 1 auto !important;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal,
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal__scroll-area,
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal__viewport,
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal__viewport > .overflow-y-auto {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal {
+  gap: 1rem;
+}
+
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal__scroll-area,
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal__viewport {
+  display: flex;
+  flex-direction: column;
+}
+
+.scheduled-prefill-content-dialog .scheduled-prefill-config-modal__viewport {
+  width: 100%;
+}
+
+.scheduled-prefill-content-dialog
+  :is(
+    .modal-header,
+    .scheduled-prefill-config-modal > p,
+    .scheduled-prefill-config-modal__actions
+  ) {
+  flex-shrink: 0;
+}
+
+@media (max-width: 639.98px) {
+  .scheduled-prefill-content-dialog {
+    --scheduled-prefill-available-height: calc(100dvh - 1rem);
+  }
+}
+
+/* Keep touch scrolling inside the modal. Reaching either end must not hand the gesture to the
+   page underneath or trigger the browser's pull-to-refresh treatment. */
+.scheduled-prefill-config-modal__viewport .overflow-y-auto {
+  overscroll-behavior: contain;
+}
+
+/* The rounded scrollbar clip used to shave the overview box's top-left border corner; that fix now
+   lives in CustomScrollbar itself via `radius="none"` (see its `radius` prop), so no clip override
+   is needed here anymore. */
+.scheduled-prefill-config-modal__scroll-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  /* The shared scrollbar supplies equal side insets; this keeps the final focus ring clear. */
+  padding-block: 1px 0.75rem;
+}
+
+/* Overview header — lead copy + status + the subordinate global setting.
+   The only primary action ("Save schedule") lives in the footer. */
+
+/* Own line instead of sharing the status row with the enabled-count badge - a full
+   sentence squeezed into a pill next to another badge read as cramped and wrapped oddly. */
+
+/* Bulk enable/disable-all row, separate from the per-service toggles in each platform tab. */
+/* One consistent label-left / control-right row for every setting in this overview card (bulk
+   enable/disable-all, persistent login validity), so their controls line up in a scannable
+   column instead of sitting at whatever horizontal position each label's text happens to end. */
+.scheduled-prefill-config-modal__settings-list {
+  display: grid;
+  /* A real two-column grid, not independent per-row flex rows: with `justify-content:
+     space-between` each row used to right-align its OWN actions cluster to its OWN content width,
+     so "Enable all/Disable all" and "90/Save settings" landed at different horizontal positions
+     instead of lining up. A shared `auto` column (sized to the widest row's actions) puts every
+     row's actions at the same starting x, reading as one aligned column. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 1rem;
+  row-gap: 1rem;
+  padding-top: 1rem;
+}
+
+.scheduled-prefill-config-modal__setting-row {
+  /* No box of its own - its two children become direct grid items of settings-list above, so they
+     share that grid's column tracks with every other row instead of being laid out independently. */
+  display: contents;
+}
+
+.scheduled-prefill-config-modal__setting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-config-modal__setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* Left-align, not right-align: the actions column is auto-sized to the WIDEST row's content
+     (see .settings-list above), so a narrower row's buttons (e.g. Enable all/Disable all) must
+     start at the same x as a wider row's (90/Save settings), not hug the column's right edge -
+     otherwise the two rows' buttons visibly stagger instead of lining up as one column. */
+  justify-content: flex-start;
+  gap: 0.6rem;
+}
+
+/* Gives the FIRST control in each actions row (Enable all button, validity-days number input) a
+   shared minimum width, matching the number input's own 7rem cap below - without it, "Enable all"
+   (content-sized, ~6.5rem) and the number input (7rem) differ by a few pixels, so the SECOND
+   control in each row (Disable all, Save settings) starts at a slightly different x and the two
+   rows read as unaligned even though the row itself starts at a shared column edge. */
+.scheduled-prefill-config-modal__setting-actions > :first-child {
+  min-width: 8.5rem;
+}
+
+/* Same idea for the SECOND control (Disable all, Save settings): "Save settings" is the longer
+   label, so a shared floor keeps "Disable all" from rendering narrower and its right edge falling
+   short. Save settings does not grow while saving (Button overlays the spinner instead of
+   inserting it), so this floor only needs to cover the resting labels. */
+.scheduled-prefill-config-modal__setting-actions > :nth-child(2) {
+  min-width: 8.5rem;
+}
+
+/* Enable all / Disable all packed to their own content width and left ~106px of the actions
+   column empty next to the full-width validity input below them (.scheduled-prefill-number-cap
+   --full). An equal flex-basis (not content-based) makes both buttons share the column 50/50
+   instead of hugging the left edge, so the pair reads as one control matching the input's width.
+   The :first-child/:nth-child(2) min-widths above still apply as a floor, so neither button can
+   be squeezed narrower than its own label even if the column itself is ever pinched thinner. */
+
+.scheduled-prefill-config-modal__global-label {
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--theme-text-secondary);
+}
+
+/* Caps lone numeric inputs (validity days, fixed connection count, top N) so they
+   stay compact instead of stretching the whole row. The wrapper is position:relative
+   width:100%, so max-width holds the field tight while the spinner stays pinned. */
+.scheduled-prefill-number-cap {
+  width: 100%;
+  max-width: 7rem;
+}
+
+/* The login-validity counter fills its whole settings column now that its inline
+   Save button is gone (the modal-wide Save persists it). */
+.scheduled-prefill-number-cap--full {
+  max-width: none;
+}
+
+/* The themed-input (px-3 py-2 + 1px border) renders 2px taller than the adjacent md
+   SegmentedControl (40px). Trim vertical padding by the border width so both controls
+   in the Connections row share one height, matching the .control-h-md 40px baseline. */
+.scheduled-prefill-number-cap .themed-input {
+  padding-top: calc(0.5rem - 1px);
+  padding-bottom: calc(0.5rem - 1px);
+}
+
+.scheduled-prefill-config-modal__global-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  color: var(--theme-text-muted);
+}
+
+.scheduled-prefill-shared-settings__list .scheduled-prefill-config-modal__setting-row {
+  display: contents;
+}
+
+.scheduled-prefill-shared-settings__list .scheduled-prefill-config-modal__setting-actions {
+  min-width: 0;
+}
+
+.scheduled-prefill-shared-settings__list
+  .scheduled-prefill-config-modal__setting-actions
+  > [role='group'] {
+  width: 100%;
+  min-width: 0;
+}
+
+.scheduled-prefill-shared-settings__feedback {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Shape-matching skeleton: nav rail + stacked detail blocks (not a centered spinner) */
+
+.scheduled-prefill-config-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--theme-border-secondary);
+}
+
+/* Descendant, not child: a footer button wrapped in a Tooltip still takes the footer width. */
+.scheduled-prefill-config-modal__actions button {
+  min-width: 8.5rem;
+  white-space: normal;
+}
+
+/* Service dialog sections. The one status line of a section: a dot (or the one spinner) beside
+   its words. */
+.scheduled-prefill-persistent-card__status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scheduled-prefill-persistent-card__status-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--theme-text-secondary);
+}
+
+.scheduled-prefill-persistent-card__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-persistent-card__fact-label {
+  color: var(--theme-text-muted);
+}
+
+.scheduled-prefill-persistent-card__meta-value {
+  font-size: var(--font-size-base);
+  color: var(--theme-text-secondary);
+}
+
+.scheduled-prefill-persistent-card__meta-detail {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+}
+
+.scheduled-prefill-persistent-card__hint,
+.scheduled-prefill-schedule-fields__override {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.scheduled-prefill-persistent-card__hint {
+  color: var(--theme-text-muted);
+}
+
+.scheduled-prefill-persistent-card__hint--warning {
+  color: var(--theme-warning-text);
+  font-weight: 600;
+}
+
+.scheduled-prefill-schedule-fields__override {
+  color: var(--theme-info-text);
+  font-weight: 600;
+}
+
+/* Section buttons: one width for a single button, a wider pair for the two login buttons. */
+.scheduled-prefill-persistent-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scheduled-prefill-persistent-card__actions button {
+  width: 12rem;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.scheduled-prefill-persistent-card__actions--login button {
+  width: 14rem;
+}
+
+/* ActionMenu wraps its trigger in two shrink-to-fit flex boxes; both stretch so the w-full
+   trigger fills the track. */
+
+/* A switched-off schedule's pane and its wells recede toward the modal color and take the
+   quieter border, so the whole section reads as muted next to a live one. The header row that
+   switches it back on sits above the section and is untouched. Fills rather than opacity, so
+   the grayed-out controls inside keep their own disabled look instead of fading twice. */
+.scheduled-prefill-platform-section--off,
+.scheduled-prefill-platform-section--off .scheduled-prefill-platform-block {
+  background: var(--theme-bg-tertiary-muted);
+  border-color: var(--theme-border-primary);
+}
+
+.scheduled-prefill-platform-section__blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.scheduled-prefill-platform-section--off
+  :is(
+    .scheduled-prefill-platform-block__title,
+    .scheduled-prefill-config-modal__global-label,
+    .scheduled-prefill-config-modal__global-help,
+    .scheduled-prefill-schedule-fields__override,
+    .prefill-runs,
+    .scheduled-prefill-persistent-card__fact,
+    .scheduled-prefill-persistent-card__hint
+  ) {
+  opacity: 0.5;
+}
+
+/* Sibling content blocks within a platform detail, one well language, recessed into the pane. */
+.scheduled-prefill-platform-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+  /* A translucent step of the panel tone over the pane, the same recipe .mgmt-row-detail uses
+     for its wells: it lands a clear step off the pane and off the input fill in every shipped
+     theme and carries no more chroma than the pane, where the control tone (bg-surface) read
+     lighter and bluer than the inputs and buttons around it. */
+  background: var(--theme-bg-secondary-emphasis);
+  border-color: var(--theme-border-well);
+}
+
+.scheduled-prefill-platform-block__title {
+  margin: 0;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--theme-text-primary);
+}
+
+/* Every per-service schedule setting (cadence, preset, platforms, force, connections,
+   notifications, restart override) is a row of the modal's settings-list grid - the same
+   copy-left / control-right idiom as the global section, so the whole modal reads as one
+   layout language. The two rules below only adapt that idiom to single-control rows. */
+
+/* The global list's per-child min-width floors exist to line up its two button-PAIR rows
+   (Enable all/Disable all vs 90/Save settings). Every platform row holds a single control
+   (pill toggle, segmented pair, dropdown), so the floors would only stretch pills with
+   dead track - release them here. */
+.scheduled-prefill-platform-block .scheduled-prefill-config-modal__setting-actions > :first-child,
+.scheduled-prefill-platform-block .scheduled-prefill-config-modal__setting-actions > :nth-child(2) {
+  min-width: 0;
+}
+
+/* Dropdown-style controls (interval picker, target platforms, restart override) fill the
+   shared actions column so their left AND right edges line up with the number inputs;
+   pills (toggles, segmented controls) stay content-sized at the same left edge. The
+   interval picker brings its own width: 100%; this class gives the other two the same. */
+.scheduled-prefill-setting-fill {
+  width: 100%;
+}
+
+/* The three segmented controls (Preset, Connections, Universal notifications) share ONE
+   width so the control column doesn't read ragged (3-option Preset wider than the 2-option
+   pair). They stretch to the settings-list actions track, and Preset - the widest of the
+   three, present for every service - is the widest max-content in the column, so its natural
+   width IS the track: the dropdowns and inputs are percentage fills that never inflate the
+   track during sizing. No pixel constant to drift when i18n labels change. */
+.scheduled-prefill-segment-uniform {
+  width: 100%;
+}
+
+/* Options split the shared width evenly (a 0% basis, not content-based, so Auto/Fixed and
+   Silent/Visible land at exact halves and All/Recent/Top at exact thirds). */
+.scheduled-prefill-segment-uniform .segmented-control-button {
+  flex: 1 1 0%;
+}
+
+.scheduled-prefill-focused-dialog
+  .scheduled-prefill-platform-block
+  .scheduled-prefill-config-modal__settings-list {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.scheduled-prefill-focused-dialog
+  .scheduled-prefill-platform-block
+  .scheduled-prefill-config-modal__setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.scheduled-prefill-focused-dialog
+  :is(
+    .scheduled-prefill-config-modal__scroll-content,
+    .scheduled-prefill-platforms-panel,
+    .scheduled-prefill-platform-section__blocks,
+    .scheduled-prefill-platform-block,
+    .scheduled-prefill-config-modal__setting-copy,
+    .scheduled-prefill-config-modal__setting-actions
+  ) {
+  min-width: 0;
+  text-align: left;
+}
+
+.scheduled-prefill-focused-dialog
+  :is(
+    .scheduled-prefill-platform-block__title,
+    .scheduled-prefill-config-modal__global-label,
+    .scheduled-prefill-config-modal__global-help,
+    .scheduled-prefill-schedule-fields__override,
+    .form-field-label,
+    .themed-input,
+    .ed-trigger,
+    .msd-trigger
+  ) {
+  text-align: left;
+}
+
+.scheduled-prefill-focused-dialog .scheduled-prefill-config-modal__setting-copy {
+  align-items: flex-start;
+}
+
+.scheduled-prefill-focused-dialog .scheduled-prefill-config-modal__setting-actions {
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.scheduled-prefill-focused-dialog
+  .scheduled-prefill-platform-block
+  .scheduled-prefill-config-modal__setting-actions
+  :is(
+    .scheduled-prefill-setting-fill,
+    .scheduled-prefill-number-cap,
+    .schedule-interval-picker,
+    .segmented-control-container
+  ) {
+  width: 100%;
+  max-width: none;
+}
+
+@media (min-width: 640px) {
+  .scheduled-prefill-focused-dialog
+    .scheduled-prefill-platform-block
+    .scheduled-prefill-config-modal__setting-row {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 1fr);
+    column-gap: 1rem;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .scheduled-prefill-platforms__identity {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .scheduled-prefill-platforms__identity-field--enabled {
+    flex-basis: auto;
+  }
+
+  .scheduled-prefill-config-modal__settings-list {
+    grid-template-columns: 1fr;
+  }
+
+  .scheduled-prefill-config-modal__setting-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .scheduled-prefill-config-modal__setting-actions > button {
+    flex: 1 1 auto;
+  }
+
+  /* Content-based auto basis above leaves Enable all / Disable all a few px apart (the longer
+     "Disable all" label claims more of its own basis before growth is added) - force the same
+     0% basis used on desktop so the pair stays exactly 50/50 on phones too. */
+
+  /* The two desktop min-width floors on the setting-actions children exist only to line the
+     bulk-toggle and validity rows up as one aligned column at wide widths (see the base rules).
+     On a phone the settings list is a single stacked column, so those floors just force awkward
+     wrapping - release them so Enable all / Disable all can share one row and the validity input
+     fills the width. */
+  .scheduled-prefill-config-modal__setting-actions > :first-child,
+  .scheduled-prefill-config-modal__setting-actions > :nth-child(2) {
+    min-width: 0;
+  }
+
+  /* Persistence-mode control: its three descriptive labels ("Stop and log out", "Keep running",
+     "Full persistence") cannot share one phone-width row without clipping. Unlike the per-service
+     preset/concurrency controls (short labels, fullWidth), this one is a plain inline-flex segmented
+     control, so its intrinsic ~363px width was dragging the whole settings column past the modal
+     edge and clipping every sibling (buttons, validity input, help copy). Stack it into a full-width
+     vertical control so each option keeps one readable line and a comfortable tap target. Scoped to
+     the settings list so the per-service segmented controls in the platform panel are untouched. */
+  .scheduled-prefill-config-modal__setting-actions > [role='group'] {
+    width: 100%;
+  }
+
+  .scheduled-prefill-config-modal__settings-list .segmented-control-container,
+  .scheduled-prefill-shared-settings__list .segmented-control-container {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    height: auto;
+  }
+
+  .scheduled-prefill-config-modal__settings-list .segmented-control-button,
+  .scheduled-prefill-shared-settings__list .segmented-control-button {
+    width: 100%;
+    min-height: 2.75rem;
+    white-space: normal;
+  }
+
+  /* Per-service segmented controls (Preset All/Recent/Top, Connections Auto/Fixed) have short
+     labels that fit a phone row side by side - keep them horizontal and full-width, the same
+     look they had before joining the settings list. Only the global persistence-mode control,
+     whose three long labels cannot share a 360px row, needs the stacked layout above. The
+     extra ancestor class outranks the generic stack rules whatever the source order. */
+  .scheduled-prefill-platform-block
+    .scheduled-prefill-config-modal__settings-list
+    .segmented-control-container {
+    flex-direction: row;
+    /* The same 44px as the dropdown beside it; the segments stretch to fill the padded track. */
+    height: 2.75rem;
+  }
+
+  .scheduled-prefill-platform-block
+    .scheduled-prefill-config-modal__settings-list
+    .segmented-control-button {
+    flex: 1 1 0%;
+    width: auto;
+    min-height: 0;
+    white-space: nowrap;
+  }
+
+  /* The generic full-width rule above targets the global rows' Enable all/Disable all button
+     pairs; a platform row's only direct button child is a ToggleSwitch pill, which must keep
+     its content width instead of stretching into a mostly-empty track. */
+  .scheduled-prefill-platform-block .scheduled-prefill-config-modal__setting-actions > button {
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+  }
+
+  .scheduled-prefill-focused-dialog
+    :is(.themed-input, .ed-trigger, .schedule-interval-picker-input),
+  .scheduled-prefill-shared-settings__list .themed-input,
+  .scheduled-prefill-platforms__identity-field--enabled button {
+    min-height: 2.75rem;
+  }
+
+  .scheduled-prefill-focused-dialog .scheduled-prefill-field-label-with-help {
+    min-height: 2.75rem;
+  }
+
+  .scheduled-prefill-focused-dialog .scheduled-prefill-field-label-with-help .help-popover-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 2.75rem;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .scheduled-prefill-persistent-card__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scheduled-prefill-persistent-card__actions button {
+    width: 100%;
+    min-height: 2.75rem;
+  }
+
+  /* Two footer buttons split the row equally down to 320px; one fills it. */
+  .scheduled-prefill-config-modal__actions > :not(.confirmation-modal__status) {
+    flex: 1 1 7rem;
+    min-width: 0;
+  }
+
+  .scheduled-prefill-config-modal__actions button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .scheduled-prefill-config-modal__actions .confirmation-modal__status {
+    flex-basis: 100%;
+  }
+}
+
+/* When an option carries a tooltip, SegmentedControl wraps the button in a Tooltip
+   trigger div (.segmented-control-slot), which becomes the container's flex item in
+   the button's place - so the equal-split basis must move to the wrapper and the
+   button fills it.
+
+   The floor here is deliberately left at the default min-width: auto. A `min-width: 0` waives
+   each option's min-content floor, which reads as a harmless "let it shrink" but is what lets a
+   0% basis crush the longest label until its text spills past its own padding and collides with
+   the neighboring option. It also silently zeroes what these options contribute to the config
+   modal's auto-sized actions column, so that track measures narrower than the control it is
+   supposed to be sized by. Equal thirds are still the outcome wherever the row can afford them:
+   the floor only binds when it cannot, and then the options size to their labels instead. */
+.scheduled-prefill-segment-uniform .segmented-control-slot {
+  flex: 1 1 0%;
+}
+
+/* Roomier than the shared sm control's px-2: these labels are whole words rather than
+   the one-word options the base padding was tuned for, so they need the extra breathing
+   room on both sides to stop reading as one mashed-together string. Compounded with the
+   recipe class so it outranks the size class the component sets inline. */
+.scheduled-prefill-segment-uniform .segmented-control-button {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+.scheduled-prefill-segment-uniform .segmented-control-slot > .segmented-control-button {
+  width: 100%;
+}
+
+/* The just-completed flash is provided by the shared HighlightGlow component
+   (see utils/highlightGlow.ts + animations.css), so the Schedules page uses the
+   same pulse animation as the Integrations-section navigation glow. */
+
+.scheduled-prefill-platform-block .scheduled-prefill-config-modal__settings-list {
+  padding-top: 0;
+  border: 0;
+}
+
+@media (min-width: 1024px) {
+  .scheduled-prefill-focused-dialog
+    .scheduled-prefill-platform-block--schedule
+    .scheduled-prefill-config-modal__setting-row {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 1fr);
+    column-gap: 1rem;
+  }
+
+  .scheduled-prefill-focused-dialog
+    :is(
+      .scheduled-prefill-platform-block--download,
+      .scheduled-prefill-platform-block--games,
+      .scheduled-prefill-platform-block--notifications
+    )
+    .scheduled-prefill-config-modal__settings-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .scheduled-prefill-focused-dialog
+    :is(
+      .scheduled-prefill-platform-block--download,
+      .scheduled-prefill-platform-block--games,
+      .scheduled-prefill-platform-block--notifications
+    )
+    .scheduled-prefill-config-modal__setting-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .scheduled-prefill-focused-dialog
+    :is(
+      .scheduled-prefill-platform-block--download,
+      .scheduled-prefill-platform-block--games,
+      .scheduled-prefill-platform-block--notifications
+    )
+    .scheduled-prefill-config-modal__setting-actions {
+    margin-top: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .scheduled-prefill-platform-block,
+  .scheduled-prefill-content-dialog .scheduled-prefill-platform-block {
+    padding: 0.75rem;
+  }
+
+  /* Stacked full width on phones: "Select games" with its count badge needs more than half a
+     390px dialog to keep side space around its label. */
+  .scheduled-prefill-record-games {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .scheduled-prefill-record-games__select-help,
+  .scheduled-prefill-record-games__select-help > span,
+  .scheduled-prefill-record-games button {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* "When to show" has four options: a 2x2 grid of equal cells below 1024px, where a quarter of the
+   dialog is too narrow for the longest label. Scoped to the control with more than two options,
+   so the two-option Style control keeps the one-row 44px track of its neighbors. */
+@media (max-width: 1023.98px) {
+  .scheduled-prefill-platform-block--notifications
+    .scheduled-prefill-config-modal__settings-list
+    .segmented-control-container:has(> :nth-child(3)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .scheduled-prefill-platform-block--notifications
+    .scheduled-prefill-config-modal__settings-list
+    .segmented-control-container:has(> :nth-child(3))
+    :is(.segmented-control-slot, .segmented-control-button) {
+    min-height: 2.75rem;
+    white-space: normal;
+  }
+}
+
+.scheduled-prefill-persistent-card__login-help,
+.scheduled-prefill-persistent-card__login-help > span,
+.scheduled-prefill-card-summary__run-help,
+.scheduled-prefill-card-summary__run-help > span {
+  display: inline-flex;
+}
+
+.schedule-default-style-control {
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.schedule-history-content,
+.schedule-history-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.schedule-history-note {
+  margin: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.schedule-history-search-row,
+.schedule-history-filter-row {
+  min-width: 0;
+}
+
+.schedule-history-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.schedule-history-filter {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.schedule-history-list {
+  min-width: 0;
+}
+
+.schedule-history-row {
+  min-width: 0;
+}
+
+.schedule-history-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  min-width: 0;
+  padding: 0.75rem;
+  cursor: pointer;
+}
+
+.schedule-history-summary:focus-visible {
+  outline: 2px solid var(--theme-border-focus);
+  outline-offset: -2px;
+  border-radius: var(--theme-border-radius-inner);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .schedule-history-summary:hover {
+    background: var(--theme-bg-secondary-on-tertiary);
+  }
+}
+
+.schedule-history-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.schedule-history-name {
+  min-width: 0;
+  color: var(--theme-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.schedule-history-actor,
+.schedule-history-time,
+.schedule-history-duration {
+  min-width: 0;
+  color: var(--theme-text-muted);
+  font-size: 0.75rem;
+}
+
+.schedule-history-time {
+  grid-column: 1;
+}
+
+.schedule-history-duration {
+  grid-column: 2;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+.schedule-history-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  margin: 0;
+}
+
+.schedule-history-fields > div {
+  min-width: 0;
+}
+
+.schedule-history-fields dt {
+  color: var(--theme-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.schedule-history-fields dd {
+  margin: 0.125rem 0 0;
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.schedule-history-terminal-detail {
+  margin: 0.75rem 0 0;
+  color: var(--theme-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.schedule-history-pagination {
+  margin: 0;
+}
+
+@media (min-width: 40rem) {
+  .schedule-default-style-control {
+    width: 10rem;
+    flex-shrink: 0;
+  }
+
+  .schedule-history-filter--service,
+  .schedule-history-filter--status {
+    flex: 1 1 12rem;
+  }
+
+  .schedule-history-filter--size {
+    flex: 0 1 10.5rem;
+    min-width: 10.5rem;
+  }
+
+  .schedule-history-summary {
+    grid-template-columns: minmax(0, 1.5fr) auto minmax(9rem, 0.8fr) 6.5rem;
+    gap: 1rem;
+  }
+
+  .schedule-history-time,
+  .schedule-history-duration {
+    grid-column: auto;
+  }
+
+  .schedule-history-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .schedule-history-search-row .themed-input,
+  .schedule-history-filter .ed-trigger {
+    min-height: 2.75rem;
+  }
+
+  .schedule-history-search-row .search-input-clear {
+    right: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .scheduled-prefill-persistent-card__login-help,
+  .scheduled-prefill-persistent-card__login-help > span,
+  .scheduled-prefill-persistent-card__login-help button,
+  .scheduled-prefill-card-summary__run-help,
+  .scheduled-prefill-card-summary__run-help > span,
+  .scheduled-prefill-card-summary__run-help button {
+    width: 100%;
+  }
+
+  .scheduled-prefill-persistent-card__login-help button {
+    min-height: 2.75rem;
+    white-space: normal;
+  }
+}

@@ -1,0 +1,584 @@
+using LancacheManager.Hubs;
+using LancacheManager.Models;
+using SteamKit2;
+
+namespace LancacheManager.Core.Services.SteamKit2;
+
+public partial class SteamKit2Service
+{
+    /// <summary>
+    /// Ensures the shared SteamKit2 session is connected and logged on, using the mode picked by
+    /// Login() (saved token / anonymous). This is THE entry point for
+    /// every flow that needs a session: all transitions are serialized by _sessionGate and
+    /// transient CM failures are retried on a different server. On final failure the
+    /// SteamSessionError toast is emitted here (not in the callbacks) and the exception
+    /// propagates to the caller, whose own operation lifecycle reports the failure.
+    /// Returns the session version captured under the gate so a job can identify its connection.
+    /// </summary>
+    private async Task<long> EnsureSessionAsync(CancellationToken ct, bool forceReconnect = false, long? expectedVersion = null)
+    {
+        await _sessionGate.WaitAsync(ct);
+        try
+        {
+            lock (_loginOwnerLock)
+            {
+                // A sign-in kept for a code that nobody sent stops holding the session once its window ends, as an
+                // ended sign-in does, so the session reconnects on the saved login.
+                if (_loginAttempt is { } kept && _loginReporter is null && !_steamAuthRepository.IsIntegrationLoginCurrent(kept))
+                    ReleaseLoginOwner(kept);
+                if (_loginAttempt is null && !_steamAuthRepository.IsIntegrationCurrent(_sessionAuthVersion))
+                {
+                    var snapshot = _steamAuthRepository.GetIntegrationSnapshot();
+                    if (!_steamAuthRepository.RunIfCurrent(snapshot.Version, () =>
+                    {
+                        var previous = _steamClient;
+                        InitializeSteamClient();
+                        _sessionCredential = null;
+                        _isLoggedOn = false;
+                        previous?.Disconnect();
+                    })) throw new OperationCanceledException();
+                }
+            }
+            // Another caller may finish the handoff while this request waits for the gate.
+            if (expectedVersion.HasValue && expectedVersion.Value != Interlocked.Read(ref _sessionVersion))
+                forceReconnect = false;
+            var sessionMatchesMode = HasSessionMode(UseAnonymousSession());
+            if (!forceReconnect && sessionMatchesMode && _isLoggedOn && _steamClient?.IsConnected == true)
+            {
+                return Interlocked.Read(ref _sessionVersion);
+            }
+
+            if (forceReconnect || (_isLoggedOn && !sessionMatchesMode))
+            {
+                // The caller saw the CM drop its job while the socket stayed up. The session
+                // looks healthy but the server is bad - rotate instead of reusing it.
+                await ResetConnectionLockedAsync(ct);
+            }
+
+            await LogonLockedAsync(details: null, ct);
+            return Interlocked.Read(ref _sessionVersion);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Steam session transition failed");
+            _lastErrorMessage = ex.Message;
+            NotifySessionError(ex);
+            throw;
+        }
+        finally
+        {
+            _sessionGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// The session engine: connect if needed, fire the logon, await the result, and rotate to a
+    /// different CM server on transient failures (bounded by MaxLogonAttempts). Must be called
+    /// while holding _sessionGate. When details is null, Login() picks the mode; otherwise the
+    /// explicit LogOnDetails are used (interactive auth logging on with a fresh refresh token).
+    /// A disconnect that lands mid-handshake faults the pending wait with
+    /// SteamConnectionLostException, which is just another transient failure here.
+    /// </summary>
+    private async Task LogonLockedAsync(SteamUser.LogOnDetails? details, CancellationToken ct, TimeSpan? logonTimeout = null)
+    {
+        await RetryOnBusyCmLockedAsync(async () =>
+        {
+            if (_steamClient?.IsConnected != true)
+            {
+                _connectedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _logger.LogInformation("Connecting to Steam...");
+                _steamClient!.Connect();
+                await WaitWithTimeoutAsync(_connectedTcs, TimeSpan.FromSeconds(60), ct, "Connecting to Steam");
+            }
+
+            _loggedOnTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (details != null)
+            {
+                lock (_loginOwnerLock)
+                {
+                    _sessionCredential = null;
+                }
+                _steamUser!.LogOn(details);
+                _logger.LogInformation(
+                    "SteamKit2 auth-flow login with LoginID: {LoginID} (0x{LoginIDHex:X8}) for user: {Username}",
+                    _steamLoginId, _steamLoginId, details.Username);
+            }
+            else
+            {
+                Login();
+            }
+
+            await WaitWithTimeoutAsync(_loggedOnTcs, logonTimeout ?? TimeSpan.FromSeconds(60), ct, "Logging into Steam");
+            Interlocked.Increment(ref _sessionVersion);
+            return true;
+        }, "Steam logon", ct);
+    }
+
+    /// <summary>
+    /// The single CM-rotation retry policy: runs one session step (logon or credentials poll),
+    /// rotating to a different CM server between attempts when the current one fails transiently.
+    /// Must be called while holding _sessionGate.
+    /// </summary>
+    private async Task<T> RetryOnBusyCmLockedAsync<T>(Func<Task<T>> step, string stepName, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await step();
+            }
+            catch (Exception ex) when (attempt < MaxLogonAttempts && IsTransientSessionFailure(ex))
+            {
+                _logger.LogWarning(ex,
+                    "{Step} hit a busy Steam server (attempt {Attempt}/{MaxAttempts}) - rotating to a different CM server",
+                    stepName, attempt, MaxLogonAttempts);
+                await ResetConnectionLockedAsync(ct);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Transient session-step failures a CM rotation can fix: a dropped connection, a dropped
+    /// auth job, or a busy-server logon result. Credential/permission rejections are not here.
+    /// </summary>
+    private static bool IsTransientSessionFailure(Exception ex) =>
+        ex is SteamConnectionLostException
+            or AsyncJobFailedException
+            or SteamLogonException { IsTransient: true };
+
+    /// <summary>
+    /// True when an exception from a PICS operation means the Steam session could not be
+    /// re-established (RunPicsWithRecoveryAsync exhausted its retries or the re-logon was
+    /// rejected). Every subsequent operation would fail the same way, so batch loops must
+    /// rethrow these instead of logging-and-continuing.
+    /// </summary>
+    private static bool IsSessionFatal(Exception ex) =>
+        ex is SteamLogonException or SteamConnectionLostException or TimeoutException;
+
+    /// <summary>
+    /// Drops the current connection (if any) so the next connect picks a different CM server.
+    /// Must be called while holding _sessionGate. After TryAnotherCM the CM usually disconnects
+    /// us itself; after a dropped auth job we are still connected to the same bad server.
+    /// </summary>
+    private async Task ResetConnectionLockedAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref _sessionVersion);
+        if (_steamClient?.IsConnected == true)
+        {
+            _intentionalDisconnect = true;
+            _steamClient.Disconnect();
+        }
+
+        // Give the disconnect a moment to settle before the next attempt reconnects
+        await Task.Delay(TimeSpan.FromSeconds(2), ct);
+    }
+
+    /// <summary>
+    /// Emits the SteamSessionError toast for a failed session transition. Called once per
+    /// operation at the point we give up - never from the SteamKit2 callbacks, so retries
+    /// don't spam the frontend. Timeouts and cancellations surface through the calling
+    /// operation's own error path instead (matching the old behavior, which never toasted them).
+    /// </summary>
+    private void NotifySessionError(Exception ex)
+    {
+        if (ex is SteamLogonException logonEx)
+        {
+            _notifications.NotifyAllFireAndForget(SignalREvents.SteamSessionError, new
+            {
+                errorType = logonEx.ErrorType,
+                titleStageKey = SessionErrorTitleKey(logonEx.ErrorType),
+                stageKey = logonEx.StageKey,
+                context = new Dictionary<string, object?> { ["result"] = logonEx.Result },
+                result = logonEx.Result,
+                extendedResult = logonEx.ExtendedResult,
+                timestamp = DateTime.UtcNow,
+                wasRebuildActive = IsRebuildRunning
+            });
+        }
+        else if (ex is SteamConnectionLostException)
+        {
+            _notifications.NotifyAllFireAndForget(SignalREvents.SteamSessionError, new
+            {
+                errorType = "ConnectionFailed",
+                titleStageKey = SessionErrorTitleKey("ConnectionFailed"),
+                stageKey = "signalr.steamSession.reconnectFailed",
+                context = new Dictionary<string, object?> { ["maxAttempts"] = MaxLogonAttempts },
+                timestamp = DateTime.UtcNow,
+                wasRebuildActive = IsRebuildRunning
+            });
+        }
+    }
+
+    /// <summary>
+    /// Maps an errorType to the i18n key for the toast's title, so the frontend renders the
+    /// title with one lookup instead of re-deriving it from errorType. The keys exist in both
+    /// locales under signalr.steamSession.errorTitle. Internal +
+    /// <c>InternalsVisibleTo("LancacheManager.Tests")</c> so a test can resolve every returned
+    /// key against the locale files - the frontend lint never reads .cs strings.
+    /// </summary>
+    internal static string SessionErrorTitleKey(string errorType) => errorType switch
+    {
+        "SessionReplaced" or "LoggedInElsewhere" => "signalr.steamSession.errorTitle.sessionReplaced",
+        // No SteamSessionError emitter builds this errorType - an auto-logout travels on its own
+        // SteamAutoLogout event. Kept so the mapping stays complete if one ever routes here.
+        "AutoLogout" => "signalr.steamSession.errorTitle.autoLogout",
+        "InvalidCredentials" or "AuthenticationRequired" or "SessionExpired" => "signalr.steamSession.errorTitle.authRequired",
+        "ServerUnavailable" or "ServiceUnavailable" => "signalr.steamSession.errorTitle.serviceUnavailable",
+        "RateLimited" => "signalr.steamSession.errorTitle.rateLimited",
+        _ => "signalr.steamSession.errorTitle.generic"
+    };
+
+    /// <summary>
+    /// Determines which login mode to use and fires the appropriate SteamUser logon call.
+    /// Synchronous (void) by design - only LogonLockedAsync calls this, and it awaits the logon
+    /// result separately via _loggedOnTcs.
+    /// </summary>
+    private void Login()
+    {
+        lock (_loginOwnerLock)
+        {
+            _sessionCredential = null;
+        }
+        var snapshot = _steamAuthRepository.GetIntegrationSnapshot();
+        var refreshToken = snapshot.Auth.RefreshToken;
+        var authMode = snapshot.Auth.Mode;
+
+        if (!UseAnonymousSession() && !string.IsNullOrEmpty(refreshToken) && authMode == SteamAuthMode.Authenticated.ToWireString()
+            && _steamAuthRepository.IsIntegrationCurrent(snapshot.Version))
+        {
+            var username = snapshot.Auth.Username;
+            lock (_loginOwnerLock)
+            {
+                _sessionCredential = (snapshot.Auth.OwnerAccountId, refreshToken);
+                _sessionAuthVersion = snapshot.Version;
+            }
+            _logger.LogInformation("Logging in with saved refresh token for user: {Username}", username);
+            _steamUser!.LogOn(new SteamUser.LogOnDetails
+            {
+                Username = username,
+                AccessToken = refreshToken,
+                ShouldRememberPassword = true,
+                LoginID = _steamLoginId
+            });
+            _logger.LogInformation("SteamKit2 authenticated login with LoginID: {LoginID} (0x{LoginIDHex:X8}) for user: {Username}", _steamLoginId, _steamLoginId, username);
+            return;
+        }
+
+        _logger.LogInformation("Logging in anonymously...");
+        _steamUser!.LogOnAnonymous();
+        _logger.LogInformation("SteamKit2 anonymous login (no LoginID)");
+    }
+
+    private bool UseAnonymousSession() =>
+        _sessionReplaced || _hasPendingLoginOwner || !IsSteamAuthenticated;
+
+    // A connect or logon still being waited on under the session gate owns the callbacks that answer it: a sign-in that
+    // starts, ends or is kept while it waits never changes which session that connect is for, and the next
+    // EnsureSessionAsync catches the session up. A wait that gave up cancels its source, so it owns nothing after.
+    private bool HasCurrentSteamSession() =>
+        _connectedTcs is { Task.IsCompleted: false } || _loggedOnTcs is { Task.IsCompleted: false }
+        || (_loginAttempt is { } login
+            ? _steamAuthRepository.IsIntegrationLoginCurrent(login)
+            : _steamAuthRepository.IsIntegrationCurrent(_sessionAuthVersion));
+
+    private bool HasSessionMode(bool anonymous) =>
+        _steamClient?.SteamID?.AccountType == (anonymous ? EAccountType.AnonUser : EAccountType.Individual);
+
+    private async Task WaitWithTimeoutAsync(TaskCompletionSource source, TimeSpan timeout, CancellationToken ct, string operationName = "Steam operation")
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeout);
+
+        var completedTask = await Task.WhenAny(source.Task, Task.Delay(Timeout.Infinite, cts.Token));
+
+        if (completedTask != source.Task)
+        {
+            // A wait given up on cancels its source, so the callbacks that would have answered it stop counting as
+            // a connect's own (HasCurrentSteamSession).
+            source.TrySetCanceled();
+
+            // The caller canceled (request aborted / rebuild canceled) - report that, not a timeout
+            ct.ThrowIfCancellationRequested();
+
+            var errorMessage = $"{operationName} timed out after {timeout.TotalSeconds} seconds. This may indicate Steam servers are busy or your network connection is unstable.";
+            _logger.LogWarning("{Operation} timed out after {Seconds}s", operationName, timeout.TotalSeconds);
+            throw new TimeoutException(errorMessage);
+        }
+
+        await source.Task; // Rethrow if faulted
+    }
+
+    private void OnConnected(SteamClient.ConnectedCallback callback)
+    {
+        if (!HasCurrentSteamSession()) return;
+        _logger.LogInformation("Connected to Steam");
+        _connectedTcs?.TrySetResult();
+    }
+
+    // Mirrors the Steam integration's authenticated state (logged on AND in authenticated mode, matching
+    // the IsLoggedOn value the status DTO reports) into the unified activity registry so the Steam
+    // integration status dot reads the one ActivityUpdated event. Fire-and-forget: the registry swallows
+    // its own broadcast failures, so this never disrupts the SteamKit2 callback thread.
+    private void ReportSteamIntegrationAuthenticated()
+    {
+        if (!HasCurrentSteamSession()) return;
+        _ = _activityRegistry?.ReportAsync(
+            ActivityDomains.Integration, "steam", ActivityAspects.Authenticated, _isLoggedOn && IsSteamAuthenticated);
+    }
+
+    private void OnDisconnected(SteamClient.DisconnectedCallback callback)
+    {
+        if (!HasCurrentSteamSession()) return;
+        // Log as info if intentional, warning if unexpected
+        if (_intentionalDisconnect)
+        {
+            _logger.LogInformation("Disconnected from Steam (intentional)");
+            _intentionalDisconnect = false;
+        }
+        else
+        {
+            _logger.LogWarning("Disconnected from Steam");
+        }
+        lock (_loginOwnerLock)
+        {
+            _isLoggedOn = false;
+        }
+        ReportSteamIntegrationAuthenticated();
+
+        // Fault any pending session waits so their owner reacts: LogonLockedAsync treats this as
+        // a transient failure and rotates CM servers; a PICS batch re-establishes the session via
+        // EnsureSessionAsync and retries. All reconnection lives in those owning flows - this
+        // callback never schedules its own Connect().
+        FailConnectionTasks(new SteamConnectionLostException("Disconnected from Steam"));
+    }
+
+    private void OnLoggedOn(SteamUser.LoggedOnCallback callback)
+    {
+        lock (_loginOwnerLock)
+        {
+            if (!HasCurrentSteamSession()) return;
+            if (callback.Result is EResult.LogonSessionReplaced or EResult.LoggedInElsewhere)
+            {
+                HandleSessionLoss(callback.Result);
+                return;
+            }
+            if (callback.Result == EResult.OK)
+            {
+                _isLoggedOn = true;
+                ReportSteamIntegrationAuthenticated();
+                _loggedOnTcs?.TrySetResult();
+                _logger.LogInformation("Successfully logged onto Steam!");
+                _logger.LogInformation("Steam login succeeded. Active LoginID: {LoginID} (0x{LoginIDHex:X8}), IsAuthenticated: {IsAuth}", _steamLoginId, _steamLoginId, IsSteamAuthenticated);
+            }
+            else
+            {
+                _isLoggedOn = false;
+                if (callback.Result is EResult.InvalidPassword or EResult.AccountLogonDenied or EResult.Expired)
+                {
+                    if (ClearSteamCredentials(invalidateSavedLogin: true))
+                    {
+                        NotifyAutoLogout("Steam did not accept the saved sign-in. Please sign in again.", "InvalidCredentials");
+                    }
+                }
+                // Create user-friendly error messages for common login failures
+                var (errorType, errorMessage) = callback.Result switch
+                {
+                    // Steam answers InvalidPassword both to a mistyped password on a first sign-in and to
+                    // a stored session that has run out, and the person on the other end cannot tell which.
+                    // Naming only the stored session ("expired", "re-authenticate") was wrong for the far
+                    // more common first case, so this says what Steam did and what to check, which is the
+                    // right instruction either way.
+                    EResult.InvalidPassword => (
+                        "InvalidCredentials",
+                        "Steam did not accept that sign-in. Check your account name and password."
+                    ),
+                    EResult.AccountLogonDenied => (
+                        "AuthenticationRequired",
+                        "Steam Guard authentication is required. Please re-authenticate with your Steam account."
+                    ),
+                    EResult.TryAnotherCM => (
+                        "ServerUnavailable",
+                        "Steam's servers are busy right now. This is temporary, please wait a moment and try again."
+                    ),
+                    EResult.ServiceUnavailable => (
+                        "ServiceUnavailable",
+                        "Steam service is temporarily unavailable. Please try again later."
+                    ),
+                    EResult.RateLimitExceeded => (
+                        "RateLimited",
+                        "Too many login attempts. Please wait a few minutes before trying again."
+                    ),
+                    EResult.Expired => (
+                        "SessionExpired",
+                        "Your Steam session has expired. Please re-authenticate with your Steam account."
+                    ),
+                    _ => (
+                        "LoginFailed",
+                        $"Unable to log into Steam: {callback.Result}. Please try again or re-authenticate."
+                    )
+                };
+
+                // TryAnotherCM/ServiceUnavailable mean this particular CM server can't serve us right
+                // now - a reconnect (which rotates to a different server) is the documented remedy.
+                // TryAnotherCM keeps the friendly serverBusy stageKey instead of echoing the raw enum.
+                var isTransientServerFailure = callback.Result is EResult.TryAnotherCM or EResult.ServiceUnavailable;
+                var stageKey = callback.Result == EResult.TryAnotherCM
+                    ? "signalr.steamSession.serverBusy"
+                    : "signalr.steamSession.loginFailed";
+
+                _lastErrorMessage = errorMessage;
+                _logger.LogError("Unable to logon to Steam: {Result} / {ExtendedResult}", callback.Result, callback.ExtendedResult);
+
+                // Fault the pending logon wait with the friendly per-result message (not the raw
+                // enum). The owning flow retries transient failures on a different CM server, emits
+                // the SteamSessionError toast if it gives up, and its operation lifecycle (rebuild
+                // terminal emit / login modal response) reports the failure - nothing else happens
+                // in this callback.
+                _loggedOnTcs?.TrySetException(new SteamLogonException(
+                    errorMessage,
+                    errorType,
+                    stageKey,
+                    callback.Result.ToString(),
+                    callback.ExtendedResult.ToString(),
+                    isTransientServerFailure));
+            }
+        }
+    }
+
+    private void OnLoggedOff(SteamUser.LoggedOffCallback callback) => HandleSessionLoss(callback.Result);
+
+    private void HandleSessionLoss(EResult result)
+    {
+        lock (_loginOwnerLock)
+        {
+            if (!HasCurrentSteamSession()) return;
+            _logger.LogWarning("Logged off of Steam: {Result}", result);
+            _isLoggedOn = false;
+            ReportSteamIntegrationAuthenticated();
+
+            // Handle specific logoff reasons with user-friendly messages
+            var (errorType, errorMessage, shouldCancelRebuild, isSessionReplaced) = result switch
+            {
+                EResult.LogonSessionReplaced => (
+                    "SessionReplaced",
+                    "Steam ended the current connection. Your saved sign-in is still available. Retry the operation.",
+                    true,
+                    true
+                ),
+                EResult.LoggedInElsewhere => (
+                    "LoggedInElsewhere",
+                    "Steam ended the current connection. Your saved sign-in is still available. Retry the operation.",
+                    true,
+                    true
+                ),
+                EResult.AccountLogonDenied => (
+                    "AuthenticationRequired",
+                    "Steam authentication is required. Please re-authenticate with your Steam account.",
+                    true,
+                    false
+                ),
+                EResult.InvalidPassword => (
+                    "InvalidCredentials",
+                    "Your Steam credentials are no longer valid. Please re-authenticate with your Steam account.",
+                    true,
+                    false
+                ),
+                EResult.Expired => (
+                    "SessionExpired",
+                    "Your Steam session has expired. Please re-authenticate with your Steam account.",
+                    true,
+                    false
+                ),
+                _ => (
+                    "Disconnected",
+                    $"Disconnected from Steam: {result}",
+                    false,
+                    false
+                )
+            };
+
+            if (isSessionReplaced)
+            {
+                _logger.LogWarning("Steam session was replaced by another login. Our LoginID: {LoginID} (0x{LoginIDHex:X8}). Switching to anonymous mode and failing the operation.", _steamLoginId, _steamLoginId);
+
+                _sessionReplaced = true;
+            }
+
+            // For credential-invalidating errors, clear stored credentials and notify frontend
+            if (errorType is "InvalidCredentials" or "AuthenticationRequired" or "SessionExpired")
+            {
+                _logger.LogWarning("Steam credentials are no longer valid ({ErrorType}). Clearing stored credentials.", errorType);
+                if (ClearSteamCredentials(invalidateSavedLogin: true))
+                {
+                    NotifyAutoLogout(errorMessage, errorType);
+                }
+            }
+
+            var stageKey = isSessionReplaced
+                ? "signalr.steamSession.savedSignInPreserved"
+                : "signalr.steamSession.disconnected";
+            FailConnectionTasks(new SteamLogonException(errorMessage, errorType, stageKey,
+                result.ToString(), result.ToString(), false));
+
+            // Send SignalR notification for significant errors
+            // Skip if rebuild is running - DepotMappingComplete will convey the error to avoid duplicate notifications
+            if (shouldCancelRebuild)
+            {
+                _lastErrorMessage = errorMessage;
+
+                if (!IsRebuildRunning)
+                {
+                    _notifications.NotifyAllFireAndForget(SignalREvents.SteamSessionError, new
+                    {
+                        errorType,
+                        titleStageKey = SessionErrorTitleKey(errorType),
+                        stageKey,
+                        context = new Dictionary<string, object?> { ["result"] = result.ToString() },
+                        result = result.ToString(),
+                        timestamp = DateTime.UtcNow,
+                        wasRebuildActive = false
+                    });
+                }
+
+                // Cancel the rebuild if one is active
+                if (IsRebuildRunning)
+                {
+                    _logger.LogError("Steam session error during active rebuild: {ErrorType} - {Message}", errorType, errorMessage);
+                    var operationId = _currentPicsOperationId;
+                    if (!operationId.HasValue && _currentMappingReporter is { IsStarted: true } reporter)
+                    {
+                        operationId = reporter.OperationId;
+                    }
+
+                    if (operationId.HasValue && operationId.Value != Guid.Empty)
+                    {
+                        _depotRunFailures[operationId.Value] = errorMessage;
+                    }
+                    try
+                    {
+                        _currentRebuildCts?.Cancel();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        // A run that ended between the read and the cancel has nothing left to stop.
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Helper method to disconnect from Steam properly
+    /// </summary>
+    private async Task DisconnectAsync(int delayMs = 1000)
+    {
+        if (_steamClient?.IsConnected == true)
+        {
+            _steamUser?.LogOff();
+            await Task.Delay(delayMs);
+            _steamClient.Disconnect();
+        }
+    }
+
+}

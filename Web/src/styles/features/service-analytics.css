@@ -1,0 +1,985 @@
+/* ==============================================
+ * SERVICE ANALYTICS CHART
+ * ============================================== */
+
+.dashboard-analytics-row {
+  --dashboard-analytics-panel-max-height: 38rem;
+  --service-analytics-body-max-height: 26rem;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+  width: 100%;
+}
+
+.dashboard-analytics-pane {
+  display: flex;
+  min-width: 0;
+}
+
+.dashboard-analytics-pane > div {
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .dashboard-analytics-row {
+    flex-direction: row;
+  }
+
+  .dashboard-analytics-pane-chart-expanded {
+    width: 50%;
+  }
+
+  .dashboard-analytics-pane-chart-collapsed {
+    width: 50%;
+  }
+
+  .dashboard-analytics-pane-downloads-expanded {
+    width: 50%;
+  }
+
+  .dashboard-analytics-pane-downloads-collapsed {
+    width: 50%;
+  }
+}
+
+.dashboard-analytics-row .recent-downloads-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Height caps only make sense on wide desktops where the two panels sit
+   side-by-side with room to spare. In the 1024-1179px window the analytics
+   panel stacks its donut over its list (container query below), so both
+   panels release their caps and size naturally instead of crushing content. */
+@media (min-width: 1180px) {
+  .dashboard-analytics-row {
+    /* Fits five full rows in Recent Downloads alongside header, footer, and Show all link. */
+    --dashboard-analytics-panel-max-height: 40.75rem;
+    --service-analytics-body-max-height: 28.75rem;
+    max-height: var(--dashboard-analytics-panel-max-height);
+  }
+
+  .dashboard-analytics-row .recent-downloads-panel {
+    max-height: var(--dashboard-analytics-panel-max-height);
+    overflow: hidden;
+  }
+}
+
+/* The downloads list flexes to fill the shared row height; the 380px
+   CustomScrollbar cap only applies on stacked (mobile) layouts. Both the
+   scrollbar root and its viewport carry an inline max-height, so each needs
+   the !important release. */
+@media (min-width: 1024px) {
+  .dashboard-analytics-row .recent-downloads-panel .rdl-scroll {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .dashboard-analytics-row .recent-downloads-panel .rdl-scroll,
+  .dashboard-analytics-row .recent-downloads-panel .rdl-scroll > div:first-child {
+    max-height: none !important;
+    height: 100%;
+  }
+
+  /* Empty state fills the flexed scroll area so its icon + text center in the
+     darker well instead of pinning to the top. min-height (not height) keeps a
+     real, longer list free to grow past the viewport and scroll. */
+  .dashboard-analytics-row .recent-downloads-panel .rdl-list {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+}
+
+.service-chart-panel {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+@media (min-width: 1180px) {
+  .service-chart-panel {
+    max-height: var(--dashboard-analytics-panel-max-height);
+    overflow: hidden;
+  }
+}
+
+/* Two rows on every view: the title with its help, then the view picker with the settings menu at
+   the row's end. That menu holds the list toggle and the Games service filter, so no view draws a
+   control row of its own. The gap below the header is one value at every width. */
+.service-analytics-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'heading heading'
+    'tabs actions';
+  align-items: center;
+  gap: 0.75rem var(--control-gap-compact);
+  margin-bottom: 1rem;
+  flex-shrink: 0;
+}
+
+/* The same title line height as the Downloads panel's (`.rdl-title-row`), so the two titles and
+   the tab rows under them start on the same pixel. */
+.service-analytics-heading {
+  grid-area: heading;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 1.5rem;
+}
+
+/* The Games service filter ends the title row. The shared 28px chip gives back 2px above and below,
+   so the row keeps its 24px line and the two cards' titles still line up. The end margin keeps the
+   x button's 44px touch area inside the row. */
+.service-analytics-heading > .service-analytics-filter-chip {
+  margin-left: auto;
+  margin-right: 0.25rem;
+  margin-block: -0.125rem;
+}
+
+/* On a phone the filter opens the Games view on its own line; its label truncates only when the
+   whole card is narrower than the chip. */
+.service-analytics-filter-row {
+  min-width: 0;
+}
+
+.service-analytics-filter-row > .service-analytics-filter-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Beside the chip the title keeps one line; the chip's label gives up the width instead. */
+.service-analytics-heading .dash-panel-title {
+  white-space: nowrap;
+}
+
+/* overflow-x costs nothing while the tab strip fits, but the panel is clipped above 1180px and the
+   strip is one unshrinkable flex item, so without it a strip that outgrows the panel would lose
+   its trailing tabs with no way to reach them. */
+.service-analytics-controls {
+  grid-area: tabs;
+  display: flex;
+  align-items: center;
+  gap: var(--control-gap-compact);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* Which view picker is on screen. The dropdown is the phone control; every wider screen gets the
+   strip of labeled tabs, so the views read as a row of choices rather than one hidden behind a
+   menu. This used to key off the panel's own width, which meant a two-column dashboard served the
+   dropdown on a full-size monitor. */
+/* Held at the width of the longest view label ("Cache Misses", 125px) rather than sized to
+   whichever label is showing, so the picker never changes width with the view and the label never
+   truncates. */
+.service-analytics-view-select {
+  display: none;
+  width: 8.5rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 639.98px) {
+  .service-analytics-controls > .segmented-control-container {
+    display: none;
+  }
+
+  .service-analytics-view-select {
+    display: block;
+  }
+}
+
+/* The settings menu, at the end of the view picker's row. The slot keeps the button's width on
+   Compare, which draws no button, so the view picker keeps one width on every tab. */
+.service-analytics-actions {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+  min-width: 2.5rem;
+}
+
+/* The phone button is the 44px icon-square of buttons.css. */
+@media (max-width: 639.98px) {
+  .service-analytics-actions {
+    min-width: 44px;
+  }
+}
+
+/* The five view labels at the taller control height need about 437px, which a half-width
+   dashboard column does not have below roughly 1180px of viewport. Trimming the segment padding
+   keeps the strip on one line at that height. */
+@container (max-width: 560px) {
+  .service-analytics-controls .segmented-control-button {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+}
+
+/* A 1024px viewport (tablet landscape) leaves this panel about 433px, short of the trimmed strip. */
+@container (max-width: 460px) {
+  .service-analytics-controls .segmented-control-button {
+    padding-left: 0.375rem;
+    padding-right: 0.375rem;
+  }
+}
+
+/* Starts at its set height on every view (flex-basis auto reads `height`), so switching views does
+   not change the card's height; it still grows into a taller shared row and shrinks under the
+   capped one, the same on every view. */
+.service-analytics-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1rem;
+  min-height: 0;
+  height: var(--service-analytics-body-max-height);
+  max-height: var(--service-analytics-body-max-height);
+  overflow: hidden;
+}
+
+/* With no range chip after it (the stats section failed), the card ends on its own padding. */
+.service-analytics-body:last-child {
+  margin-bottom: 0;
+}
+
+/* A donut view fills the body with the donut and its list. */
+.service-analytics-view {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  min-width: 0;
+}
+
+.service-analytics-chart-row {
+  flex: 1 1 auto;
+  display: flex;
+  gap: 1.5rem;
+  align-items: stretch;
+  min-height: 0;
+  min-width: 0;
+}
+
+.service-analytics-body[data-show-list='false'] .service-analytics-chart-row {
+  flex-direction: column;
+}
+
+/* The donut stays on the card, as large as its column allows, at the middle of the body's height
+   beside the data panel. */
+.analytics-chart-container {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 0;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* With the list hidden the donut has the whole body, and its height is the shorter side. */
+.service-analytics-body[data-show-list='false'] .analytics-chart-container {
+  flex: 1 1 0;
+}
+
+.service-analytics-body[data-show-list='false'] .chart-wrapper {
+  width: auto;
+  height: 100%;
+}
+
+/* The data panel: the shared well, headed with the view's name, holding the list (or Compare's
+   bars). It runs the body's full height beside the donut, a little wider than the donut's column
+   so the names, the size and the percent share one line. */
+.analytics-list-container {
+  flex: 1.2 1 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Side-by-side desktop cards grow the donut column so the taller row leaves no large empty band
+   above or below the ring while two-line legend rows keep names whole. Nested under the 480px
+   container guard so narrower stacked cards (1240-1279px) stay stacked. */
+@media (min-width: 1180px) {
+  @container (min-width: 480.02px) {
+    .service-analytics-chart-row {
+      gap: 0.75rem;
+    }
+
+    .analytics-chart-container {
+      flex: 2.2 1 0;
+    }
+
+    .analytics-list-container {
+      flex: 1 1 0;
+    }
+  }
+}
+
+@media (min-width: 1280px) {
+  @container (min-width: 480.02px) {
+    .service-analytics-chart-row {
+      gap: 1rem;
+    }
+
+    .analytics-chart-container {
+      flex: 1.4 1 0;
+    }
+
+    .analytics-list-container {
+      flex: 1 1 0;
+    }
+  }
+}
+
+/* Its type and hairline come from the Top Clients table header rule (dashboard.css). */
+.analytics-list-header {
+  flex-shrink: 0;
+}
+
+/* Compare's header band holds the bar key, in the card's plain text. Compounds the header class so
+   it wins regardless of chunk order. */
+.analytics-list-header.analytics-compare-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  color: var(--theme-text-muted);
+  text-transform: none;
+  letter-spacing: normal;
+  /* Compare's well keeps the shared 12 px padding so the bars span its inner width; the band
+     reaches back out to the well's edges so it reads like the donut views' header. */
+  margin: -0.75rem -0.75rem 0.75rem;
+}
+
+/* Compare fills the body box like the donut views, so switching views keeps the card's height: one
+   panel holding the key, the bars, the axis and the misses note. */
+.analytics-compare {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.analytics-compare-plot {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+}
+
+/* The rows share the list's height up to a cap, so a few services spread over the card and a long
+   list scrolls. */
+.analytics-compare-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+/* A row's smallest height is its name line and its bar, about 38px, so every service of a full
+   desktop card fits without the list scrolling; a few services still spread over the card. */
+.analytics-compare-row {
+  flex: 1 0 auto;
+  max-height: 5.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0;
+}
+
+.analytics-compare-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* One split bar: its length is the service's bytes against the largest service, its cache part
+   the hit share. Both parts take the chart hit and miss colors through the legend classes, so a
+   theme's chart colors change the bar and its key together. */
+.analytics-compare-bar {
+  width: var(--compare-share);
+  min-width: 0.25rem;
+  height: 0.75rem;
+  border-radius: var(--theme-border-radius-sm);
+  background: var(--legend-color);
+  overflow: hidden;
+}
+
+.analytics-compare-bar-hit {
+  width: var(--progress-width);
+  height: 100%;
+  background: var(--legend-color);
+}
+
+.analytics-compare-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.chart-wrapper {
+  position: relative;
+  /* A width-driven square, so the drawn ring starts at the top of its box; max-height keeps it
+     inside a body shorter than the column is wide. */
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+}
+
+.chart-wrapper canvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: 100%;
+  position: relative;
+  z-index: 1;
+}
+
+.chart-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  /* Sit BEHIND the canvas (z-index:1) so chart.js tooltips drawn near the
+     donut hole render on top; the text still shows through the transparent hole. */
+  z-index: 0;
+}
+
+.chart-center-value {
+  font-size: var(--font-size-3xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--theme-text-primary);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+@container (min-width: 500px) {
+  .chart-center-value {
+    font-size: var(--font-size-4xl);
+  }
+}
+
+/* Type (size/uppercase/color) comes from the shared .caps-label; keep the
+   wider 0.12em tracking, normal weight and top gap. */
+/* Compounds .caps-label (element also carries .caps-label--wide) so the 0.12em tracking
+   and normal weight win over the shared label regardless of chunk order. */
+.caps-label.chart-center-label {
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  margin-top: 0.3rem;
+}
+
+/* The list fills the panel under its header and scrolls when it runs longer. */
+.data-side {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  align-self: stretch;
+  overflow: hidden;
+}
+
+.legend-scroll {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+}
+
+/* The scroll viewport takes the list column's full height, so a long list scrolls inside it. */
+.legend-scroll > div:first-child {
+  height: 100%;
+  min-height: 0;
+}
+
+/* Rows start under the panel's header; the shared `divided-list` draws the hairline between them. */
+.legend-list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A row: the name with its size and percent on one line, its share bar under it. The panel's
+   12px side padding keeps the figures clear of the scrollbar. A row opens nothing, so it has no
+   hover. */
+.legend-item {
+  --legend-color: var(--theme-text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.legend-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1;
+}
+
+/* The bar's fill is the row's share of the whole, on a track the width of the row. */
+.legend-meter {
+  height: 0.25rem;
+  border-radius: var(--theme-border-radius-sm);
+  background: var(--theme-bg-secondary-strong);
+  overflow: hidden;
+}
+
+.legend-meter-fill {
+  width: var(--progress-width);
+  height: 100%;
+  border-radius: var(--theme-border-radius-sm);
+  background: var(--legend-color);
+}
+
+.legend-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: var(--theme-border-radius-sm);
+  background: var(--legend-color);
+  flex-shrink: 0;
+}
+
+/* A name too long for its row wraps instead of being cut, and the figures keep their column. */
+.legend-name {
+  min-width: 0;
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--theme-text-primary);
+  overflow-wrap: break-word;
+}
+
+.legend-figures {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.legend-bytes {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.legend-value {
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+  min-width: 3.4rem;
+  text-align: right;
+}
+
+/* On desktop side-by-side layouts the name spans line one and its bytes and percent sit below it,
+   so neither competes for width in the narrower list beside the larger donut. Scoped under
+   .legend-row so Compare's .analytics-compare-label stays single-line, and compact enough that
+   all seven service rows fit without scrolling. */
+@media (min-width: 1180px) {
+  @container (min-width: 480.02px) {
+    .legend-item {
+      gap: 0.125rem;
+      padding: 0.3125rem 0.75rem;
+    }
+
+    .legend-row {
+      flex-wrap: wrap;
+      row-gap: 0;
+      column-gap: 0.5rem;
+    }
+
+    .legend-row .legend-label {
+      flex: 1 0 100%;
+    }
+
+    .legend-row .legend-figures {
+      width: 100%;
+      justify-content: space-between;
+      gap: 0.25rem;
+    }
+
+    .legend-row .legend-value {
+      min-width: auto;
+    }
+  }
+}
+
+@container (max-width: 480px) {
+  /* A panel too narrow for the donut and its list side by side (phones, and the half-width
+     columns of a 1024-1179px window) stacks the donut over its list, in a taller body that keeps
+     one height on every view, so switching views does not change the card's height. */
+  .service-analytics-body {
+    --service-analytics-body-max-height: 42rem;
+  }
+
+  .service-analytics-chart-row {
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .analytics-chart-container {
+    flex: 0 0 auto;
+  }
+
+  .chart-wrapper {
+    width: min(100%, 17rem);
+  }
+
+  .analytics-list-container {
+    flex: 1 1 0;
+  }
+
+  /* With the list hidden the stacked donut is a square from the panel's width, at the body's
+     middle. */
+  .service-analytics-body[data-show-list='false'] .chart-wrapper {
+    width: 100%;
+    height: auto;
+  }
+}
+
+.legend-color-steam {
+  --legend-color: var(--theme-steam);
+}
+
+.legend-color-epic {
+  --legend-color: var(--theme-epic);
+}
+
+.legend-color-origin {
+  --legend-color: var(--theme-origin);
+}
+
+.legend-color-blizzard {
+  --legend-color: var(--theme-blizzard);
+}
+
+.legend-color-wsus {
+  --legend-color: var(--theme-wsus);
+}
+
+.legend-color-riot {
+  --legend-color: var(--theme-riot);
+}
+
+.legend-color-xbox {
+  --legend-color: var(--theme-xbox);
+}
+
+.legend-color-ubisoft {
+  --legend-color: var(--theme-ubisoft);
+}
+
+.legend-color-arenanet {
+  --legend-color: var(--theme-arenanet);
+}
+
+.legend-color-bsg {
+  --legend-color: var(--theme-bsg);
+}
+
+.legend-color-cityofheroes {
+  --legend-color: var(--theme-cityofheroes);
+}
+
+.legend-color-cod {
+  --legend-color: var(--theme-cod);
+}
+
+.legend-color-daybreak {
+  --legend-color: var(--theme-daybreak);
+}
+
+.legend-color-frontier {
+  --legend-color: var(--theme-frontier);
+}
+
+.legend-color-neverwinter {
+  --legend-color: var(--theme-neverwinter);
+}
+
+.legend-color-nexusmods {
+  --legend-color: var(--theme-nexusmods);
+}
+
+.legend-color-nintendo {
+  --legend-color: var(--theme-nintendo);
+}
+
+.legend-color-pathofexile {
+  --legend-color: var(--theme-pathofexile);
+}
+
+.legend-color-renegadex {
+  --legend-color: var(--theme-renegadex);
+}
+
+.legend-color-sony {
+  --legend-color: var(--theme-sony);
+}
+
+.legend-color-square {
+  --legend-color: var(--theme-square);
+}
+
+.legend-color-teso {
+  --legend-color: var(--theme-teso);
+}
+
+.legend-color-test {
+  --legend-color: var(--theme-test);
+}
+
+.legend-color-warframe {
+  --legend-color: var(--theme-warframe);
+}
+
+.legend-color-wargaming {
+  --legend-color: var(--theme-wargaming);
+}
+
+.legend-color-gog {
+  --legend-color: var(--theme-gog);
+}
+
+.legend-color-rockstar {
+  --legend-color: var(--theme-rockstar);
+}
+
+.legend-color-cache-hit {
+  --legend-color: var(--theme-chart-cache-hit);
+}
+
+.legend-color-cache-miss {
+  --legend-color: var(--theme-chart-cache-miss);
+}
+
+.legend-color-game-1 {
+  --legend-color: var(--theme-game-1);
+}
+
+.legend-color-game-2 {
+  --legend-color: var(--theme-game-2);
+}
+
+.legend-color-game-3 {
+  --legend-color: var(--theme-game-3);
+}
+
+.legend-color-game-4 {
+  --legend-color: var(--theme-game-4);
+}
+
+.legend-color-game-5 {
+  --legend-color: var(--theme-game-5);
+}
+
+.legend-color-game-6 {
+  --legend-color: var(--theme-game-6);
+}
+
+.legend-color-game-7 {
+  --legend-color: var(--theme-game-7);
+}
+
+.legend-color-game-8 {
+  --legend-color: var(--theme-game-8);
+}
+
+.legend-color-game-9 {
+  --legend-color: var(--theme-game-9);
+}
+
+.legend-color-game-10 {
+  --legend-color: var(--theme-game-10);
+}
+
+.legend-color-game-11 {
+  --legend-color: var(--theme-game-11);
+}
+
+.legend-color-game-12 {
+  --legend-color: var(--theme-game-12);
+}
+
+.legend-color-game-13 {
+  --legend-color: var(--theme-game-13);
+}
+
+.legend-color-game-14 {
+  --legend-color: var(--theme-game-14);
+}
+
+.legend-color-game-15 {
+  --legend-color: var(--theme-game-15);
+}
+
+.legend-color-game-16 {
+  --legend-color: var(--theme-game-16);
+}
+
+.legend-color-game-17 {
+  --legend-color: var(--theme-game-17);
+}
+
+.legend-color-game-18 {
+  --legend-color: var(--theme-game-18);
+}
+
+.legend-color-game-19 {
+  --legend-color: var(--theme-game-19);
+}
+
+.legend-color-game-20 {
+  --legend-color: var(--theme-game-20);
+}
+
+.legend-color-game-other {
+  --legend-color: var(--theme-game-other);
+}
+
+.legend-color-default {
+  --legend-color: var(--theme-text-secondary);
+}
+
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  /* Keep the placeholder compact so an empty panel never drives its grid row
+     (and the data-filled panel beside it) taller than real content */
+  padding: 1rem;
+  text-align: center;
+}
+
+.empty-icon {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Slowly orbiting dashed ring, the same placeholder the Active downloads empty
+   state uses. A static ring read as a rendering artifact; the drift says the
+   panel is waiting for data rather than broken. */
+.empty-icon-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px dashed var(--theme-border-secondary);
+  animation: spin 20s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-icon-bg {
+    animation: none;
+  }
+}
+
+.empty-icon svg {
+  position: relative;
+  z-index: 1;
+  color: var(--theme-text-muted);
+  opacity: 0.5;
+}
+
+.empty-title {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.empty-desc {
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-muted);
+}
+
+.service-analytics-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  flex: 1;
+  min-height: 18rem;
+  color: var(--theme-primary);
+}
+
+/* ===== Mobile + Tablet (≤1023px) - phone overrides only, desktop unchanged ===== */
+@media (max-width: 1023.98px) {
+  .service-chart-panel {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .legend-scroll > div:first-child {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* The custom scrollbar track sits over the right edge of the content. On touch devices
+     the user swipes the content directly, so the track must not intercept touch. */
+  .legend-scroll > div:nth-child(2) {
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .chart-wrapper {
+    width: min(100%, 320px);
+  }
+
+  /* Below this width the five labeled tabs are replaced by a dropdown (ServiceAnalyticsChart),
+     and the view picker takes the row up to the settings button. */
+  .service-analytics-controls .service-analytics-view-select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* dropdowns.css hides the chevron below 400px to save room. The view picker keeps it: it is the
+     only thing marking the current view as something you can change. */
+  .service-analytics-header .ed-trigger > svg:last-child {
+    display: block;
+  }
+}

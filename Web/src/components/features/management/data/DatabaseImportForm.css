@@ -1,0 +1,74 @@
+.database-import-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.database-import-form__postgres-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.database-import-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.database-import-form__advanced-toggle {
+  border-radius: var(--theme-border-radius);
+  overflow: hidden;
+}
+
+.database-import-form__advanced-toggle-btn {
+  width: 100%;
+  padding: 0.5rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-size-md);
+  font-weight: 500;
+  transition: background-color 0.15s;
+  cursor: pointer;
+  border: none;
+  text-align: left;
+}
+
+.database-import-form__advanced-content {
+  padding: 0.75rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.database-import-form__import-result-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  font-size: var(--font-size-md);
+  margin-bottom: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .database-import-form__import-result-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.database-import-form__action-buttons {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+@media (min-width: 640px) {
+  .database-import-form__action-buttons {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .database-import-form__action-buttons--with-skip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

@@ -1,0 +1,158 @@
+/* ==============================================
+ * GAME DETECTION - Game cards, service badges
+ * ============================================== */
+
+/* Service badge. The box, type and corners come from .themed-badge, which this element carries in
+   the markup: it sits directly beside the AppID badge on the same line, and a pill of its own
+   height and radius next to a square one is what made the pair look mismatched. Only the gap for
+   the Epic icon and the per-service colors below are ours. The label takes the service's -text
+   tier, not the brand value: the brand value is tuned for charts and tiles and reads under 4.5:1
+   as type on its own tint. */
+.game-card-service-badge {
+  gap: 0.25rem;
+}
+
+/* Steam service badge */
+.game-card-service-badge--steam {
+  background-color: var(--theme-steam-subtle);
+  color: var(--theme-steam-text);
+}
+
+/* Epic Games service badge */
+.game-card-service-badge--epic {
+  background-color: var(--theme-epic-subtle);
+  color: var(--theme-epic-text);
+}
+
+/* Blizzard service badge (named game) */
+.game-card-service-badge--blizzard {
+  background-color: var(--theme-blizzard-subtle);
+  color: var(--theme-blizzard-text);
+}
+
+/* Riot service badge (named game) */
+.game-card-service-badge--riot {
+  background-color: var(--theme-riot-subtle);
+  color: var(--theme-riot-text);
+}
+
+/* Xbox service badge (named game) */
+.game-card-service-badge--xbox {
+  background-color: var(--theme-xbox-subtle);
+  color: var(--theme-xbox-text);
+}
+
+/* Generic named-service badge (Blizzard/Riot/other keyed services without a theme color) */
+.game-card-service-badge--named {
+  background-color: var(--theme-bg-elevated);
+  color: var(--theme-text-secondary);
+}
+
+/* Epic icon placeholder in game cards */
+.game-card-epic-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--theme-epic);
+  opacity: 0.8;
+}
+
+/* Evicted game card dimming - dims the card content without affecting the remove button.
+   We apply opacity directly to the inner card's flex row children EXCEPT the remove button,
+   because CSS opacity on a parent cannot be overridden by a child (stacking context). */
+.game-card-evicted > div .game-card-content {
+  opacity: 0.6;
+}
+
+/* Game card thumbnail image */
+.game-card-image {
+  width: 92px;
+  height: 43px;
+  object-fit: cover;
+  border-radius: var(--theme-border-radius-sm);
+  flex-shrink: 0;
+  background-color: var(--theme-bg-elevated);
+}
+
+.game-card-titleline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.game-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.game-card-heading .mgmt-row__title {
+  min-width: 0;
+}
+
+.game-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.game-card-stat-icon {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.25rem;
+  display: inline-block;
+  vertical-align: -0.1em;
+}
+
+.game-card-select-all {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+  margin-bottom: 0.75rem;
+}
+
+.game-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-height: 12rem;
+  overflow-y: auto;
+  /* The 12 px list gutter, so no path runs under the scrollbar. */
+  padding-right: 0.75rem;
+}
+
+.game-detail-path {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--font-size-xs);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  color: var(--theme-text-primary);
+  background-color: var(--theme-bg-tertiary);
+  border-radius: var(--theme-border-radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.game-detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.game-detail-toolbar--after {
+  margin-top: 0.5rem;
+  margin-bottom: 0;
+}
+
+.game-detail-label {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--theme-text-muted);
+}

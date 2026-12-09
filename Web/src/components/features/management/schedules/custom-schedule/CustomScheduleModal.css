@@ -1,0 +1,363 @@
+/* Custom schedule builder. Every control is a portalled or in-flow house component, so
+   nothing here is positioned out of the modal body - the body clips an absolute child in
+   both of its overflow modes.
+
+   Overrides of a shared class COMPOUND that class into the selector rather than relying on
+   a single-class rule to win. The production build strips @layer and code-splits CSS by the
+   module graph, so a single-class override ties with the shared class and bundle order,
+   which is not stable, would decide the winner. */
+
+.custom-schedule-alert {
+  margin: 0;
+}
+
+/* The one scroll owner between the fixed title and footer, using the app's own scrollbar. Each
+   level fills its parent by flex-grow; a percentage height would resolve to the content height
+   and bring back a second, native scrollbar. */
+.custom-schedule-viewport,
+.custom-schedule-viewport > .overflow-y-auto {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.custom-schedule-viewport {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.custom-schedule-viewport > .overflow-y-auto {
+  overscroll-behavior: contain;
+}
+
+/* The fields are told apart by rhythm, not by rules: 16px between fields, 8px from a label to
+   its control. A hairline between them would cut a short form into slabs. */
+.custom-schedule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.custom-schedule-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Clock and the hours window sit side by side; below 768px each gets the full row. */
+.custom-schedule-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@media (min-width: 768px) {
+  .custom-schedule-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.custom-schedule-repeat {
+  width: 100%;
+}
+
+/* Four options in one row squeeze each label below its own width on tablets and phones, so
+   they wrap to two equal rows of two instead. The section class lifts this above the shared
+   phone rule that pins every 40px segmented control to 44px, which would clip the second row. */
+@media (max-width: 1023.98px) {
+  .custom-schedule-section > .segmented-control-container.custom-schedule-repeat {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
+  }
+}
+
+/* Touch targets: the Repeat options, the window toggle and the Advanced disclosure reach 44px
+   on phones. The toggle has no class of its own, so it is reached as its field's direct button
+   child. */
+@media (max-width: 639.98px) {
+  .segmented-control-container.custom-schedule-repeat .segmented-control-button {
+    min-height: 2.75rem;
+  }
+
+  .custom-schedule-window-toggle > button,
+  .custom-schedule-section > .custom-schedule-advanced-toggle {
+    height: 2.75rem;
+  }
+}
+
+/* One column system for every repeat shape. Each field owns an equal track and its control
+   fills that track, so a control narrower than its own label can no longer leave a hole
+   between the two fields and push the time separator away from the field before it. Phones
+   get the single track this collapses to. The revealed fields change with the repeat shape,
+   so the group is re-keyed and replays the same short entrance the dropdown panels use. */
+.custom-schedule-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem 1.25rem;
+  animation: dropdownSlideDown 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 640px) {
+  .custom-schedule-fields {
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  }
+}
+
+.custom-schedule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.caps-label.custom-schedule-field-label {
+  color: var(--theme-text-muted);
+}
+
+.custom-schedule-time {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+/* Hour and minute split their field's track evenly, so the separator lands in the same
+   place whichever repeat shape is showing and the pair ends flush with the field beside it.
+   The minimum is what a two-digit value needs once the stepper's own buttons have taken their
+   2.5rem of padding: any narrower and the box renders as a pair of chevrons with the number
+   squeezed out of it entirely. */
+.custom-schedule-time-part {
+  flex: 1 1 0;
+  min-width: 5rem;
+}
+
+/* AM/PM wraps below the steppers rather than competing with them for a track that only
+   comfortably holds two controls, and spans that track so it reads as one deliberate control
+   rather than an offcut. It is rendered fullWidth, which splits the two halves evenly: sized
+   to their own text instead, "AM" and "PM" come out at different widths and the divider sits
+   off center. */
+.custom-schedule-period {
+  flex: 1 0 100%;
+}
+
+.custom-schedule-time-separator {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--theme-text-muted);
+}
+
+.custom-schedule-days {
+  min-width: 0;
+}
+
+/* Every field is pinned to the shared 2.5rem control height. A NumberInput composes its own
+   height out of padding plus line-height and measures 42px, two pixels off the weekday
+   dropdown and the window toggle beside it, which is exactly the kind of near-miss that reads
+   as sloppy without being obviously wrong. Dropping the vertical padding hands the height to
+   the shared minimum instead of to a sum. */
+.custom-schedule .number-input-wrapper .themed-input {
+  min-height: 2.5rem;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Phones: the same 44px touch height as the dropdowns and segmented controls there. */
+@media (max-width: 639.98px) {
+  .custom-schedule .number-input-wrapper .themed-input {
+    min-height: 2.75rem;
+  }
+}
+
+.custom-schedule-zone-note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
+  color: var(--theme-text-muted);
+}
+
+/* The answer to the only question the user actually has, so it is the one filled surface in
+   the body and it never collapses. */
+.well-surface.custom-schedule-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.custom-schedule-sentence {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: 1.45;
+  color: var(--theme-text-primary);
+}
+
+.custom-schedule-message {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  color: var(--theme-text-secondary);
+}
+
+.custom-schedule-message--error {
+  color: var(--theme-error-text);
+}
+
+/* The label and the zone the rows below are written in, on one line. The zone is data, not a
+   second heading, so it stays out of the caps treatment beside it. */
+.custom-schedule-runs-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.5rem;
+}
+
+.caps-label.custom-schedule-runs-label {
+  color: var(--theme-text-muted);
+}
+
+.custom-schedule-runs-zone {
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+}
+
+.custom-schedule-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.custom-schedule-run {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.tabular-nums.custom-schedule-run-time {
+  font-size: var(--font-size-md);
+  color: var(--theme-text-primary);
+}
+
+.custom-schedule-run-relative {
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-muted);
+}
+
+.custom-schedule-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.caps-label.custom-schedule-advanced-label {
+  cursor: pointer;
+}
+
+.custom-schedule-advanced-toggle:hover .caps-label.custom-schedule-advanced-label,
+.custom-schedule-advanced-toggle:hover .custom-schedule-advanced-chevron {
+  color: var(--theme-text-primary);
+}
+
+.custom-schedule-advanced-chevron {
+  flex-shrink: 0;
+  color: var(--theme-text-muted);
+  transition: transform 0.15s ease;
+}
+
+.custom-schedule-advanced-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.custom-schedule-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.5rem;
+}
+
+/* The field's own label with the reset beside it, so the button sits with the thing it resets
+   rather than at the bottom of the drawer next to Cancel and Save, where it would read as a
+   third way of leaving the modal. */
+.custom-schedule-advanced-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* One box per cron position plus the readout, on a single wrapping row. The boxes hold at
+   most a short list or step, so they are sized to their content rather than sharing the
+   width evenly with the readout, which is a sentence-length value. */
+.custom-schedule-cron {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.custom-schedule-cron-position {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  /* The basis is set by the longest label rather than by the value, because the values are a
+     digit or an asterisk while "Day of month" is twelve characters. A box narrower than its
+     own label lets that label run under the next one. */
+  /* No grow. Letting the boxes expand into whatever the readout does not use makes the two
+     fight: the readout wraps, the boxes take the freed width, and it can never come back. */
+  flex: 0 1 5.75rem;
+  min-width: 0;
+}
+
+/* Deliberately allowed to wrap. The row is sized so it does not need to at either tested
+   width, but a longer translation must push its own box taller instead of colliding with the
+   label beside it, and flex-end below keeps every input on one line when that happens. */
+.caps-label.custom-schedule-cron-label {
+  color: var(--theme-text-muted);
+  line-height: 1.2;
+}
+
+/* Compounds both classes so the error border outranks .themed-input:focus, which would
+   otherwise repaint the border while the field with the mistake in it is being typed into. */
+.themed-input.custom-schedule-cron-input.has-error {
+  border-color: var(--theme-error);
+}
+
+/* Both halves of the clock face take the same width. Unlike the AM/PM control below, this one
+   sits at its natural width instead of spanning a track, so fullWidth on its own cannot even
+   them out: with nothing but its own content to size against, each segment's text width becomes
+   its floor and "24h" comes out wider than "12h" (48.1px against 44.8px measured), putting the
+   divider off center. Equal columns settle it at any width and in any language, because an
+   auto-sized grid gives every fr column the width of the widest one. */
+.segmented-control-container.custom-schedule-clock {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+
+/* Phones: the clock face keeps the 44px touch height of the dropdowns and toggle around it. */
+@media (max-width: 639.98px) {
+  .segmented-control-container.custom-schedule-clock {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .custom-schedule-fields {
+    animation: none;
+  }
+
+  .custom-schedule-advanced-chevron {
+    transition: none;
+  }
+}

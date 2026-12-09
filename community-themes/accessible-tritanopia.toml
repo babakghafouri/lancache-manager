@@ -1,0 +1,255 @@
+[meta]
+name = "Accessible - Tritanopia"
+id = "accessible-tritanopia"
+description = "Tritanopia-accessible theme with neutral dark backgrounds and crimson-green contrast"
+author = "System"
+version = "2.3.5"
+isDark = true
+sharpCorners = false
+basedOn = "dark-default"
+
+[colors]
+# Core colors - Rich crimson primary, forest green secondary, coral-orange accent
+# Tritanopia safe: NO blue, NO yellow, NO cyan, NO teal, NO purple-with-blue
+primaryColor = "#dc2626"       # Rich crimson
+secondaryColor = "#16a34a"     # Forest green
+accentColor = "#ea580c"        # Coral-orange
+
+# Backgrounds - Neutral dark gray (VSCode-inspired)
+bgPrimary = "#1e1e1e"          # VSCode dark background
+bgSecondary = "#252526"        # VSCode sidebar
+bgTertiary = "#2d2d2d"         # Slightly lighter gray
+bgHover = "#3c3c3c"            # Hover state gray
+bgElevated = "#222223"         # Slightly lighter than bgPrimary
+bgSurface = "#2a2a2b"          # Surface within elevated panels
+bgSurfaceHover = "#3a3a3b"     # Hover on surface elements
+bgSurfaceActive = "#3a3a3b"    # Active/pressed surface elements
+bgOverlay = "rgba(0,0,0,0.6)"  # Backdrop overlay
+
+# Text - Clean neutral tones
+textPrimary = "#e0e0e0"        # Light gray
+textSecondary = "#b0b0b0"      # Medium gray
+textMuted = "#808080"          # Muted gray
+textAccent = "#f87171"          # Light red
+textPlaceholder = "#5a5a5a"    # Placeholder gray
+
+# Drag handle
+dragHandleColor = "#5a5a5a"
+dragHandleHover = "#f87171"
+
+# Borders - Neutral gray
+borderPrimary = "#333333"      # Dark border
+borderSecondary = "#444444"    # Medium border
+borderFocus = "#dc2626"
+borderElevated = "#3a3a3a"     # Borders within elevated panels
+borderHover = "#505050"        # Border hover state
+borderWell = "#373737"         # Recessed well edge
+
+# Navigation - Neutral dark tones
+navBg = "#1b1b1b"              # Dark navigation background
+navBorder = "#333333"          # Nav border
+navTabActive = "#dc2626"
+navTabInactive = "#808080"
+navTabHover = "#e0e0e0"
+navTabActiveBorder = "#dc2626"
+floatingIconColor = "#dc2626"  # Header icon matches primary
+navMobileMenuBg = "#1b1b1b"
+navMobileItemHover = "#2d2d2d"
+
+# Status colors - All clearly distinct, NO blue/yellow
+success = "#16a34a"            # Forest green
+successBg = "#0f2a18"
+successText = "#86efac"        # Light green
+warning = "#ea580c"            # Coral-orange
+warningBg = "#2d1a08"
+warningText = "#fb923c"        # Light orange
+error = "#dc2626"              # Crimson
+errorBg = "#2d0f0f"
+errorText = "#fca5a5"          # Light red
+info = "#db2777"               # Deep pink/magenta
+infoBg = "#2d0f20"
+infoText = "#f9a8d4"           # Light pink
+waiting = "#94a3b8"            # Neutral slate - tritanopia-safe "waiting" tone (violet would read reddish like error/info here)
+waitingBg = "#262b33"            # Dark slate background
+waitingText = "#cbd5e1"          # Light slate text
+
+# Service colors - calm 25-color set, tritanopia-safe (red/green/neutral lightness ladders only, NO blue/yellow reliance, verified with CVD simulation)
+steamColor = "#379556"         # Forest green
+epicColor = "#db5a8c"          # Deep pink
+originColor = "#e8834a"        # Coral-orange
+blizzardColor = "#c24444"      # Soft crimson
+wsusColor = "#2c7743"          # Dark green
+riotColor = "#962c2c"          # Dark red
+xboxColor = "#7ed89a"          # Light green
+ubisoftColor = "#f4b6c2"       # Light pink
+
+# Additional service colors - 17 more cache services on the same tritanopia-safe lightness ladders
+arenanetColor = "#c7e2bd"       # Pale sage
+bsgColor = "#647f4a"            # Olive green
+cityofheroesColor = "#a3c284"   # Soft sage
+codColor = "#8c4a3c"            # Maroon brown
+daybreakColor = "#f4d3c2"       # Pale peach
+frontierColor = "#c89873"       # Sienna tan
+neverwinterColor = "#d2cfc9"    # Soft silver
+nexusmodsColor = "#a5e4b5"      # Mint green
+nintendoColor = "#f49c8d"       # Salmon
+pathofexileColor = "#7fa24e"    # Moss green
+renegadexColor = "#aca9a4"      # Light gray
+sonyColor = "#89857e"           # Medium gray
+squareColor = "#b8969e"         # Rose gray
+tesoColor = "#af6270"           # Dusty wine
+testColor = "#63605a"           # Dark warm gray (neutral)
+warframeColor = "#52b872"       # Medium green
+wargamingColor = "#465e2c"      # Deep olive
+
+# Components - Neutral gray
+cardBg = "#252526"             # Card background
+cardBorder = "#333333"         # Card border
+cardOutline = "#dc2626"
+buttonBg = "#dc2626"
+buttonHover = "#b91c1c"
+buttonText = "#ffffff"
+inputBg = "#2d2d2d"            # Input background
+inputBorder = "#444444"        # Input border
+inputFocus = "#dc2626"
+checkboxAccent = "#dc2626"
+checkboxBorder = "#444444"     # Checkbox border
+checkboxBg = "#252526"         # Checkbox background
+checkboxCheckmark = "#ffffff"
+checkboxShadow = "none"
+checkboxHoverShadow = "0 0 0 3px rgba(220, 38, 38, 0.15)"
+checkboxHoverBg = "#2d2d2d"
+checkboxFocus = "#dc2626"
+sliderAccent = "#dc2626"
+sliderThumb = "#dc2626"
+sliderTrack = "#2d2d2d"        # Track
+progressBg = "#2d2d2d"         # Progress background
+badgeBg = "#dc2626"            # Crimson badge
+badgeText = "#ffffff"          # White badge text
+progressBar = "#dc2626"        # Crimson progress bar
+
+# Hit rate - Green/Orange/Red scale (no blue/yellow)
+hitRateHighBg = "#0f2a18"      # Dark green
+hitRateHighText = "#86efac"    # Light green
+hitRateMediumBg = "#2d1a08"    # Dark orange
+hitRateMediumText = "#fb923c"  # Light orange
+hitRateLowBg = "#2d0f0f"      # Dark red
+hitRateLowText = "#fca5a5"    # Light red
+hitRateWarningBg = "#2d0f0f"
+hitRateWarningText = "#fca5a5"
+
+# Action buttons - Orange/Green/Red (avoids blue/yellow)
+actionResetBg = "#ea580c"
+actionResetHover = "#c2410c"
+actionProcessBg = "#16a34a"
+actionProcessHover = "#15803d"
+actionDeleteBg = "#dc2626"
+actionDeleteHover = "#b91c1c"
+
+# Icon backgrounds - 10 distinct colors, NO blue/yellow/purple
+iconBgBlue = "#dc2626"        # Crimson (replaces blue)
+iconBgGreen = "#16a34a"       # Forest green
+iconBgEmerald = "#22c55e"     # Bright green
+iconBgPurple = "#db2777"      # Deep pink (replaces purple)
+iconBgIndigo = "#be123c"      # Dark rose (replaces indigo)
+iconBgOrange = "#ea580c"      # Coral-orange
+iconBgYellow = "#d97706"      # Dark amber-orange (replaces yellow)
+iconBgCyan = "#15803d"        # Dark green (replaces cyan)
+iconBgTeal = "#0f766e"        # Deep teal
+iconBgRed = "#b91c1c"         # Dark red
+
+# Chart colors - 8 distinct colors, NO blue/yellow
+chartColor1 = "#dc2626"       # Crimson
+chartColor2 = "#16a34a"       # Forest green
+chartColor3 = "#db2777"       # Deep pink
+chartColor4 = "#ea580c"       # Coral-orange
+chartColor5 = "#22c55e"       # Bright green
+chartColor6 = "#b91c1c"       # Dark red
+chartColor7 = "#be123c"       # Dark rose
+chartColor8 = "#d97706"       # Dark amber-orange
+gameColor1 = "#dc2626"
+gameColor2 = "#16a34a"
+gameColor3 = "#db2777"
+gameColor4 = "#059669"
+gameColor5 = "#e11d48"
+gameColor6 = "#15803d"
+gameColor7 = "#c026d3"
+gameColor8 = "#047857"
+gameColor9 = "#be123c"
+gameColor10 = "#166534"
+gameColor11 = "#a21caf"
+gameColor12 = "#0f766e"
+gameColor13 = "#9f1239"
+gameColor14 = "#14532d"
+gameColor15 = "#86198f"
+gameColor16 = "#065f46"
+gameColor17 = "#881337"
+gameColor18 = "#134e4a"
+gameColor19 = "#701a75"
+gameColor20 = "#064e3b"
+gameColorOther = "#6b7280"
+chartBorderColor = "#1b1b1b"   # Dark border
+chartGridColor = "#333333"     # Grid lines
+chartTextColor = "#808080"     # Muted gray
+chartCacheHitColor = "#16a34a"
+chartCacheMissColor = "#dc2626"
+
+# Scrollbar - Neutral gray
+scrollbarTrack = "#252526"     # Dark track
+scrollbarThumb = "#444444"     # Thumb
+scrollbarHover = "#dc2626"
+
+# Access indicators - Green for public, Red for secured
+publicAccessBg = "rgba(22, 163, 74, 0.2)"
+publicAccessText = "#86efac"
+publicAccessBorder = "rgba(22, 163, 74, 0.3)"
+securedAccessBg = "rgba(220, 38, 38, 0.2)"
+securedAccessText = "#fca5a5"
+securedAccessBorder = "rgba(220, 38, 38, 0.3)"
+
+# Session colors
+userSessionColor = "#dc2626"
+userSessionBg = "rgba(220, 38, 38, 0.15)"
+guestSessionColor = "#16a34a"
+guestSessionBg = "rgba(22, 163, 74, 0.15)"
+activeSessionColor = "#ea580c"
+activeSessionBg = "rgba(234, 88, 12, 0.15)"
+
+# Event colors - Same as chart colors (all tritanopia-safe)
+eventColor1 = "#dc2626"       # Crimson
+eventColor2 = "#16a34a"       # Forest green
+eventColor3 = "#db2777"       # Deep pink
+eventColor4 = "#ea580c"       # Coral-orange
+eventColor5 = "#22c55e"       # Bright green
+eventColor6 = "#b91c1c"       # Dark red
+eventColor7 = "#be123c"       # Dark rose
+eventColor8 = "#d97706"       # Dark amber-orange
+
+# Firework/celebration colors - Tritanopia accessible (reds/greens/pinks, no blue/yellow)
+fireworkColor1 = "#dc2626"    # Primary firework particle - crimson
+fireworkColor2 = "#16a34a"    # Secondary firework particle - forest green
+fireworkColor3 = "#db2777"    # Tertiary firework particle - deep pink
+fireworkColor4 = "#ea580c"    # Fourth firework particle - coral-orange
+fireworkColor5 = "#22c55e"    # Fifth firework particle - bright green
+fireworkColor6 = "#be123c"    # Sixth firework particle - dark rose
+fireworkColor7 = "#d97706"    # Seventh firework particle - dark amber-orange
+fireworkColor8 = "#ffffff"    # Eighth firework particle - white
+fireworkRocketColor = "#dc2626"  # Main rocket body (matches primaryColor)
+fireworkGlowColor = "#f87171"    # Glow effect color - light red
+rocketFlameColor = "#fdba74"     # Rocket exhaust - light orange
+rocketFlameCoreColor = "#ffedd5" # Hotter inner core - pale orange
+
+[css]
+content = """
+/* Crimson Ember - Accessible Tritanopia Theme */
+/* Designed for blue-yellow blindness - uses warm red-green-pink palette */
+
+*::-webkit-scrollbar-thumb {
+  background: #444444;
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #555555;
+}
+"""

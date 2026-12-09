@@ -1,0 +1,510 @@
+@layer components {
+  /* ==============================================
+   * FORMS - Inputs, Checkboxes, Range Sliders, Toggle
+   * ============================================== */
+
+  /* Theme-aware Input */
+  .themed-input {
+    @apply border;
+    border-radius: var(--theme-border-radius);
+    background-color: var(--theme-input-bg);
+    border-color: var(--theme-input-border);
+    color: var(--theme-text-primary);
+  }
+
+  .themed-input::placeholder {
+    color: var(--theme-text-placeholder);
+    opacity: 1; /* Override browser defaults */
+  }
+
+  .themed-input:focus {
+    border-color: var(--theme-input-focus);
+  }
+
+  /* The ring is drawn INSIDE the box, flush against the border. A focused input already
+     repaints its border in the focus color, so a ring standing 2px clear of it reads as
+     two separate rings around one field. Inset, the two touch and read as one edge - and
+     it also survives a field sitting flush inside an overflow-clipped container. */
+  .themed-input:focus-visible {
+    outline: 2px solid var(--theme-border-focus);
+    outline-offset: -2px;
+    border-color: var(--theme-input-focus);
+  }
+
+  /* Unlike SegmentedControl/ToggleSwitch/EnhancedDropdown, a plain text input has no
+     active-state fill to swap out when disabled, so with no explicit rule a disabled
+     themed-input renders identically to an enabled one (e.g. a scheduled-prefill number
+     field left readable and full-opacity next to its now-dimmed sibling controls). */
+  .themed-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Suppress click/touch focus rings when user has disabled focus outlines */
+  [data-disable-focus-outlines='true'] button:focus:not(:focus-visible),
+  [data-disable-focus-outlines='true'] a:focus:not(:focus-visible),
+  [data-disable-focus-outlines='true']
+    input:focus:not(:focus-visible):not([type='checkbox']):not([type='range']),
+  [data-disable-focus-outlines='true'] select:focus:not(:focus-visible),
+  [data-disable-focus-outlines='true'] textarea:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+  }
+
+  /* Keep focus-visible for accessibility even with focus outlines disabled */
+  [data-disable-focus-outlines='true'] button:focus-visible,
+  [data-disable-focus-outlines='true'] a:focus-visible,
+  [data-disable-focus-outlines='true'] input:focus-visible,
+  [data-disable-focus-outlines='true'] select:focus-visible,
+  [data-disable-focus-outlines='true'] textarea:focus-visible {
+    outline: 2px solid var(--theme-border-focus);
+    outline-offset: 2px;
+  }
+
+  /* This block outranks .themed-input:focus-visible, so the fields it covers need the
+     inset repeated or they get the doubled ring back the moment outlines are switched
+     off. Checkboxes and the range thumb keep the outside ring: neither has a border
+     that turns blue, and a ring drawn inside a 16px box lands on the control itself. */
+  [data-disable-focus-outlines='true']
+    input:focus-visible:not([type='checkbox']):not([type='range']),
+  [data-disable-focus-outlines='true'] select:focus-visible,
+  [data-disable-focus-outlines='true'] textarea:focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* Themed Checkbox Styling - Simplified */
+  .themed-checkbox {
+    @apply h-4 w-4 cursor-pointer transition appearance-none relative;
+    border-radius: var(--theme-border-radius);
+    border: 2px solid var(--theme-checkbox-border);
+    background-color: var(--theme-checkbox-bg);
+    box-shadow: var(--theme-checkbox-shadow);
+  }
+
+  .themed-checkbox:hover {
+    border-color: var(--theme-checkbox-accent);
+    box-shadow: var(--theme-checkbox-hover-shadow);
+    background-color: var(--theme-checkbox-hover-bg);
+  }
+
+  .themed-checkbox:checked {
+    background-color: var(--theme-checkbox-accent);
+    border-color: var(--theme-checkbox-accent);
+  }
+
+  .themed-checkbox:focus {
+    outline: 2px solid var(--theme-checkbox-focus);
+    outline-offset: 2px;
+  }
+
+  /* Checkmark using pseudo-element */
+  .themed-checkbox:checked::after {
+    content: '✓';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: var(--theme-checkbox-checkmark);
+    font-size: var(--font-size-sm);
+    font-weight: bold;
+    line-height: 1;
+  }
+
+  /* Checkbox styling - Modern and Pretty */
+  input[type='checkbox'] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--theme-checkbox-border);
+    border-radius: var(--theme-border-radius);
+    background: var(--theme-input-bg);
+    cursor: pointer;
+    position: relative;
+    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-duration: 0.2s;
+    transition-timing-function: ease;
+  }
+
+  input[type='checkbox']:checked {
+    background: var(--theme-checkbox-accent);
+    border-color: var(--theme-checkbox-accent);
+  }
+
+  input[type='checkbox']:checked::after {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 2px;
+    width: 6px;
+    height: 10px;
+    border: solid var(--theme-checkbox-checkmark);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+
+  input[type='checkbox']:hover {
+    border-color: var(--theme-checkbox-accent);
+    box-shadow: 0 0 0 3px rgba(var(--theme-primary-rgb), 0.1);
+  }
+
+  input[type='checkbox']:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(var(--theme-primary-rgb), 0.2);
+  }
+
+  input[type='checkbox']:focus-visible {
+    outline: 2px solid var(--theme-border-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(var(--theme-primary-rgb), 0.2);
+  }
+
+  input[type='checkbox']:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Range/Slider styling - Modern and Pretty */
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    height: 20px;
+  }
+
+  /* Track styling - Webkit.
+     The filled portion is a background-image on the track itself, not on the input, so the
+     track's own border-radius clips it. Painted on the input it kept its square ends and
+     showed as a sliver in the corner the rounded cap leaves uncovered.
+     WebKit and Gecko need separate rules: a browser drops the whole rule if it does not
+     recognize one selector in the list. */
+  input[type='range']::-webkit-slider-runnable-track {
+    background-color: var(--theme-slider-track);
+    background-image: linear-gradient(
+      to right,
+      var(--theme-slider-accent) 0%,
+      var(--theme-slider-accent) var(--range-progress, 0%),
+      transparent var(--range-progress, 0%),
+      transparent 100%
+    );
+    background-repeat: no-repeat;
+    height: 6px;
+    border-radius: var(--theme-border-radius-sm);
+    border: 1px solid var(--theme-border-primary);
+    box-shadow: var(--shadow-control-inset);
+  }
+
+  /* Track styling - Firefox */
+  input[type='range']::-moz-range-track {
+    background-color: var(--theme-slider-track);
+    background-image: linear-gradient(
+      to right,
+      var(--theme-slider-accent) 0%,
+      var(--theme-slider-accent) var(--range-progress, 0%),
+      transparent var(--range-progress, 0%),
+      transparent 100%
+    );
+    background-repeat: no-repeat;
+    height: 6px;
+    border-radius: var(--theme-border-radius-sm);
+    border: 1px solid var(--theme-border-primary);
+    box-shadow: var(--shadow-control-inset);
+  }
+
+  /* Thumb styling - Webkit */
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--theme-slider-thumb);
+    border: 2px solid var(--theme-bg-primary);
+    border-radius: 50%;
+    height: 18px;
+    width: 18px;
+    margin-top: -7px;
+    box-shadow: var(--shadow-range-thumb);
+    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-duration: 0.2s;
+    transition-timing-function: ease;
+  }
+
+  /* Thumb styling - Firefox */
+  input[type='range']::-moz-range-thumb {
+    background: var(--theme-slider-thumb);
+    border: 2px solid var(--theme-bg-primary);
+    border-radius: 50%;
+    height: 18px;
+    width: 18px;
+    box-shadow: var(--shadow-range-thumb);
+    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-duration: 0.2s;
+    transition-timing-function: ease;
+    cursor: pointer;
+  }
+
+  /* Hover state for thumb */
+  input[type='range']:hover::-webkit-slider-thumb {
+    transform: scale(1.1);
+    box-shadow: var(--shadow-range-thumb-hover);
+  }
+
+  input[type='range']:hover::-moz-range-thumb {
+    transform: scale(1.1);
+    box-shadow: var(--shadow-range-thumb-hover);
+  }
+
+  /* Active/focus state */
+  input[type='range']:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  input[type='range']:focus::-webkit-slider-thumb {
+    box-shadow: var(--shadow-range-thumb-focus);
+  }
+
+  input[type='range']:focus::-moz-range-thumb {
+    box-shadow: var(--shadow-range-thumb-focus);
+  }
+
+  /* Number input - Hide native spinner and create custom themed buttons */
+  input[type='number'] {
+    -webkit-appearance: textfield;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    display: none;
+    margin: 0;
+  }
+
+  /* Custom number input container */
+  .number-input-wrapper {
+    position: relative;
+    display: inline-block;
+    width: 100%;
+  }
+
+  .number-input-wrapper input[type='number'] {
+    padding-right: 2.5rem;
+  }
+
+  .number-input-wrapper .spinner-buttons {
+    position: absolute;
+    right: 0.375rem;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  .number-input-wrapper .spinner-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.25rem;
+    background-color: transparent;
+    border: none;
+    outline: none;
+    color: var(--theme-text-muted);
+    cursor: pointer;
+    transition-property: background-color, border-color, color, box-shadow, transform, opacity;
+    transition-duration: 0.15s;
+    transition-timing-function: ease;
+    user-select: none;
+    border-radius: var(--theme-border-radius);
+    padding: 0;
+  }
+
+  .number-input-wrapper .spinner-btn:focus-visible {
+    outline: none;
+  }
+
+  .number-input-wrapper .spinner-btn:hover:not(:disabled) {
+    background-color: var(--theme-bg-surface-hover);
+    color: var(--theme-primary);
+  }
+
+  .number-input-wrapper .spinner-btn:active:not(:disabled) {
+    background-color: var(--theme-primary);
+    color: var(--theme-button-text);
+    transform: scale(0.95);
+  }
+
+  .number-input-wrapper .spinner-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+
+  .number-input-wrapper .spinner-btn svg {
+    width: 1rem;
+    height: 1rem;
+    stroke-width: 2.5;
+  }
+
+  /* Segmented Control. Squared to the base radius (not -lg) so it matches the icon
+     buttons and dropdowns in the same control clusters. The inner button steps down by
+     the container's 3px padding so the active pill still nests cleanly into the corners. */
+  .segmented-control-container {
+    border-radius: var(--theme-border-radius);
+  }
+
+  .segmented-control-button {
+    border-radius: calc(var(--theme-border-radius) - 3px);
+  }
+
+  /* An unselected segment sat on a transparent fill with nothing under the cursor, so the control
+     read as a pair of labels rather than something to click. The selected segment already carries
+     its own fill and is left alone. Keyboard focus is the global button:focus-visible ring. */
+  .segmented-control-button:not(:disabled):not([aria-checked='true']):hover {
+    background-color: var(--theme-bg-surface-hover);
+    color: var(--theme-text-primary);
+  }
+
+  /* Phone: the same 44px touch minimum dropdowns.css gives .ed-trigger. Without it a segmented
+     control standing next to a picker is 4px shorter than it, since the picker grows for touch
+     and this box keeps its 40px utility height. The track's padding and border leave each
+     segment 36px tall, so each segment's hit area grows over that inset to the full 44px, never
+     onto a neighbor. The compact h-8 size is left alone: it sits in dense rows that have no room
+     for a 44px control. */
+  @media (max-width: 639.98px) {
+    .segmented-control-container.h-10 {
+      height: 44px;
+    }
+
+    .segmented-control-container.h-10 .segmented-control-button {
+      position: relative;
+    }
+
+    .segmented-control-container.h-10 .segmented-control-button::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 100%;
+      height: 44px;
+      transform: translateY(-50%);
+    }
+  }
+
+  .segmented-control-label {
+    display: inline-flex;
+    align-items: center;
+    /* The space between a label and its count chip is 8px everywhere. */
+    gap: 0.5rem;
+  }
+
+  /* Canonical form field label — ONE style for every field label sitting above
+     an input (text, select, textarea, dropdown): ~11px, weight 600, uppercase,
+     muted. Promoted from .session-filter-label so form labels read as one system
+     app-wide. NOT for wrapped checkbox/toggle labels (a distinct control pattern)
+     nor for stat/readout captions (mgmt-stat__label, dash-readout-label, etc.). */
+  .form-field-label {
+    display: block;
+    font-size: var(--font-size-2xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--theme-text-muted);
+    margin-bottom: 0.375rem;
+  }
+
+  /* Setup wizard field. The access dialog and every initialization step share this one box so
+     their inputs match in size, and on a phone the box reaches the same 44px touch floor as the
+     buttons beside it. Compound with .themed-input, which draws the border and colors. */
+  .setup-input {
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+  }
+
+  textarea.setup-input {
+    min-height: 5.5rem;
+  }
+
+  @media (max-width: 639.98px) {
+    .setup-input {
+      min-height: 44px;
+    }
+  }
+}
+
+/* Shared md control height (40px) for buttons and trigger-like controls.
+   !important because a Button size prop emits its own min-h-* utility at equal
+   specificity, and this bundle loads before Tailwind's utilities - a bare
+   declaration loses that tie no matter where in this file it sits. This class
+   exists to pin a control to the 40px row height, so it must always win. */
+.control-h-md {
+  min-height: 2.5rem !important;
+}
+
+/* Phone: the row this pins to is 44px, not 40px, because dropdowns, segmented controls and
+   buttons all take the touch floor below this breakpoint. Pinning to 40px here left the one
+   control carrying this class shorter than everything beside it, and the !important above
+   outranks the touch floor those controls set for themselves, so it has to be restated. */
+@media (max-width: 639.98px) {
+  .control-h-md {
+    min-height: 44px !important;
+  }
+}
+
+/* Compact search input for toolbar clusters: pins the box to the 32px sm control
+   height so it lines up with size="sm" buttons and dropdowns beside it. Compound
+   with .themed-input so the height/padding win over the base input recipe
+   regardless of bundle order. Pair with a wrapper-positioned leading icon. */
+.themed-input.input-search-sm {
+  height: 2rem;
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: var(--font-size-sm);
+}
+
+/* Clear affordance sitting inside a search field. The hover swap is media-guarded because
+   on touch the hovered color sticks to the button after the tap that emptied the box, so
+   the control keeps reading as pressed next to a field that is already clear. */
+.search-input-clear {
+  color: var(--theme-text-muted);
+  transition: color 0.15s ease;
+}
+
+@media (hover: hover) {
+  .search-input-clear:hover {
+    color: var(--theme-text-primary);
+  }
+}
+
+/* Setup wizard action row: a secondary action beside the primary one, each keeping its own
+   behavior. Below a phone width the two stack, primary on top, so a long label such as
+   "Sign in as primary administrator" keeps to one or two lines instead of three. Unlayered so
+   the wrapping outranks the Button's own nowrap utility. */
+.setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.setup-actions > button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* The dialog footer variant: actions pushed to the two ends under a rule. */
+.setup-actions--split {
+  justify-content: space-between;
+  padding-top: 1rem;
+  border-top: 1px solid var(--theme-border-secondary);
+}
+
+@media (max-width: 539.98px) {
+  .setup-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .setup-actions > span {
+    display: none;
+  }
+}

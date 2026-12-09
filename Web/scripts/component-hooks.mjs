@@ -1,0 +1,338 @@
+/**
+ * A component run by hand: its hooks keep their slots and their dependency lists between draws, and
+ * each draw runs the effects whose dependencies changed, so a test drives the shipped component
+ * through mount, answers and clicks and reads what it hands its children after each one.
+ */
+
+import React from 'react';
+import { withStubs } from './component-tree.mjs';
+import { compileTree, declaredValue, make, moduleUrl } from './transpile-module.mjs';
+
+const changed = (previous, next) =>
+  !previous || !next || next.some((value, index) => !Object.is(value, previous[index]));
+
+/** Waits one turn of the event loop, so answered promises run their continuations. */
+export const turn = () => new Promise((resolve) => setImmediate(resolve));
+
+/** Waits `count` turns of the event loop, so a chain of answered promises runs to its end. */
+export const turns = async (count) => {
+  for (let step = 0; step < count; step += 1) await turn();
+};
+
+/** Runs `run` with the console's error and warning lines held back, and returns what it returns. */
+export const quietConsole = async (run) => {
+  const consoleError = console.error;
+  const consoleWarn = console.warn;
+  console.error = () => undefined;
+  console.warn = () => undefined;
+  try {
+    return await run();
+  } finally {
+    console.error = consoleError;
+    console.warn = consoleWarn;
+  }
+};
+
+/**
+ * Starts a mounted page: the reads it sends are held until the test answers them, and the page is
+ * drawn again after every answered read.
+ *
+ * @param {() => unknown} drawOnce Draws the page once and returns what it hands its screens.
+ * @param {() => void} unmount Runs every effect's cleanup.
+ */
+export const heldPage = (drawOnce, unmount) => {
+  const reads = [];
+  const held =
+    (api) =>
+    (...args) => {
+      const { promise, resolve, reject } = Promise.withResolvers();
+      reads.push({ api, args, resolve, reject });
+      return promise;
+    };
+  const settle = async () => {
+    for (let step = 0; step < 6; step += 1) {
+      await turn();
+      drawOnce();
+    }
+  };
+  return { reads, held, settle, drawOnce, unmount };
+};
+
+const LOAD_LIFECYCLE = 'src/hooks/useLoadLifecycle.ts';
+
+/** The shipped `useLoadLifecycle`, run on `hooks`. */
+export const loadLifecycle = (hooks) =>
+  make(LOAD_LIFECYCLE, 'useLoadLifecycle', {
+    ...hooks,
+    getErrorMessage: (error) => error.message,
+    isAbortError: (error) => error?.name === 'AbortError'
+  });
+
+/**
+ * A fresh hook store.
+ *
+ * @param {{ effects?: boolean }} [options] `effects: false` runs no effect at all, for a test that
+ *   starts every read itself and must not start the component's timers.
+ * @returns {{ hooks: Record<string, Function>, draw: (body: () => unknown) => unknown,
+ *   unmount: () => void }} The hooks to bind in place of React's, a draw that runs the component
+ *   body once and then its effects, and the unmount that runs every effect's cleanup.
+ */
+export const hookStore = ({ effects: runsEffects = true } = {}) => {
+  const slots = [];
+  let cursor = 0;
+  let effects = [];
+  const hooks = {
+    useState: (initial) => {
+      const slot = (slots[cursor++] ??= {
+        value: typeof initial === 'function' ? initial() : initial
+      });
+      return [
+        slot.value,
+        (next) => {
+          slot.value = typeof next === 'function' ? next(slot.value) : next;
+        }
+      ];
+    },
+    useRef: (initial) => (slots[cursor++] ??= { current: initial }),
+    useMemo: (build, deps) => {
+      const slot = (slots[cursor++] ??= {});
+      if (!('value' in slot) || changed(slot.deps, deps)) {
+        slot.value = build();
+        slot.deps = deps;
+      }
+      return slot.value;
+    },
+    useCallback: (callback, deps) => {
+      const slot = (slots[cursor++] ??= {});
+      if (!slot.callback || changed(slot.deps, deps)) {
+        slot.callback = callback;
+        slot.deps = deps;
+      }
+      return slot.callback;
+    },
+    useEffect: (effect, deps) => {
+      const slot = (slots[cursor++] ??= {});
+      if (runsEffects && (!slot.ran || changed(slot.deps, deps))) {
+        slot.ran = true;
+        slot.deps = deps;
+        effects.push({ slot, effect });
+      }
+    },
+    useId: () => {
+      cursor++;
+      return 'id';
+    },
+    // Without a scheduler there is no later render to defer to, so the value is current at once.
+    useDeferredValue: (value) => value
+  };
+  hooks.useLayoutEffect = hooks.useEffect;
+
+  const draw = (body) => {
+    cursor = 0;
+    effects = [];
+    const output = body();
+    for (const { slot, effect } of effects) {
+      if (typeof slot.cleanup === 'function') slot.cleanup();
+      slot.cleanup = effect();
+    }
+    return output;
+  };
+  /** Runs every effect's cleanup, as React does when the component leaves the screen. */
+  const unmount = () => {
+    for (const slot of slots) if (typeof slot?.cleanup === 'function') slot.cleanup();
+  };
+  return { hooks, draw, unmount };
+};
+
+// The `react` a hook compiled to a data URL imports: each hook runs on the store of the component
+// being drawn.
+export const reactUrl = moduleUrl(`
+export const runtime = { hooks: null };
+export const useRef = (...args) => runtime.hooks.useRef(...args);
+export const useState = (...args) => runtime.hooks.useState(...args);
+export const useCallback = (...args) => runtime.hooks.useCallback(...args);
+export const useMemo = (...args) => runtime.hooks.useMemo(...args);
+export const useEffect = (...args) => runtime.hooks.useEffect(...args);
+export const useSyncExternalStore = (_subscribe, read) => read();
+// A stand-in context carries the value its provider would hand down.
+export const useContext = (context) => context.value;
+// An element is handed back as it was built, so a test reads the props a provider published.
+export const createElement = (type, props, ...children) => ({ type, props, children });
+export default { createElement };
+`);
+const { runtime } = await import(reactUrl);
+/** A component with its own hook store: `render` draws a body on it, `unmount` runs its cleanups. */
+export const createComponent = () => {
+  const { hooks, draw, unmount } = hookStore();
+  return {
+    render(body) {
+      runtime.hooks = hooks;
+      return draw(body);
+    },
+    unmount
+  };
+};
+
+/** A SignalR hub that keeps every handler and hands an event to all of them. */
+export const eventHub = () => {
+  const handlers = new Map();
+  return {
+    on: (name, handler) => {
+      if (!handlers.has(name)) handlers.set(name, new Set());
+      handlers.get(name).add(handler);
+    },
+    off: (name, handler) => handlers.get(name)?.delete(handler),
+    deliver: (name, event) => {
+      for (const handler of handlers.get(name) ?? []) handler(event);
+    },
+    events: () => [...handlers.keys()],
+    isConnected: true
+  };
+};
+
+const DOWNLOAD_LABELS = 'src/contexts/DownloadAssociationsContext.tsx';
+
+/**
+ * The event labels on download rows, mounted for a signed-in account on `socket`, with each label
+ * read held as a `heldPage` read.
+ *
+ * @param {object} socket The hub the provider subscribes on.
+ * @param {Record<string, unknown>} [bindings] Imported names to bind beyond the mount's own.
+ * @returns {object} The `heldPage` of the provider, and `shown`, which draws it once and returns
+ *   what it hands the rows.
+ */
+export const mountDownloadLabels = (socket, bindings = {}) => {
+  const { hooks, draw, unmount } = hookStore();
+  const notifyError = () => undefined;
+  let page;
+  const Labels = make(
+    DOWNLOAD_LABELS,
+    'DownloadAssociationsProvider',
+    withStubs(DOWNLOAD_LABELS, {
+      React: { ...React, ...hooks },
+      ...hooks,
+      DownloadAssociationsContext: { Provider: 'Provider' },
+      ApiService: {
+        getBatchDownloadEvents: (...args) => page.held('getBatchDownloadEvents')(...args)
+      },
+      useSignalR: () => socket,
+      useAuth: () => ({ authMode: 'authenticated' }),
+      useMockMode: () => ({ mockMode: false }),
+      useErrorHandler: () => ({ notifyError }),
+      useReconnectRefetch: () => undefined,
+      ...bindings
+    })
+  );
+  const shown = () => draw(() => Labels({ children: null })).props.value;
+  page = heldPage(shown, unmount);
+  return { ...page, shown };
+};
+
+export const EDGE_HOOK = 'src/hooks/useReconnectRefetch.ts';
+
+const EVICTION_MODE = 'src/hooks/useEvictionMode.ts';
+
+/**
+ * The shipped eviction-mode hook on `hooks`, with the shipped reconnect hook.
+ *
+ * @param {object} options
+ * @param {object} options.hooks The hook store's hooks.
+ * @param {object} options.hub The SignalR hub the hook subscribes on.
+ * @param {EventTarget} options.window The window the in-tab save event is raised on.
+ * @param {object} options.api The `ApiService` the hook reads the settings from.
+ * @param {boolean} options.mockMode Whether the app runs on generated data.
+ * @returns {Function} `useEvictionMode`.
+ */
+export const evictionModeHook = ({ hooks, hub, window, api, mockMode }) =>
+  make(
+    EVICTION_MODE,
+    'useEvictionMode',
+    withStubs(EVICTION_MODE, {
+      ...hooks,
+      useSignalR: () => hub,
+      useMockMode: () => ({ mockMode }),
+      useReconnectRefetch: make(EDGE_HOOK, 'useReconnectRefetch', hooks),
+      ApiService: api,
+      getErrorMessage: (error) => error.message,
+      isAbortError: (error) => error?.name === 'AbortError',
+      EVICTION_SETTINGS_CHANGED_EVENT: declaredValue(
+        'src/components/features/management/sections/managementStorageKeys.ts',
+        'EVICTION_SETTINGS_CHANGED_EVENT'
+      ),
+      window
+    })
+  );
+
+/**
+ * `file`'s component `name` on its own hook store; `draw(props)` draws it once and `unmount()` runs
+ * its effect cleanups.
+ */
+export const mount = (file, name, bindings) => {
+  const store = hookStore();
+  const Component = make(file, name, {
+    ...withStubs(file, {}),
+    React: { ...React, ...store.hooks },
+    ...store.hooks,
+    useReconnectRefetch: make(EDGE_HOOK, 'useReconnectRefetch', store.hooks),
+    ...bindings
+  });
+  return { draw: (props) => store.draw(() => Component(props)), unmount: store.unmount };
+};
+
+const SESSION_PREFERENCES = 'src/contexts/SessionPreferencesContext.tsx';
+
+/** The modules the session preferences provider imports that run as they ship. */
+const sessionPreferenceModules = () =>
+  Promise.all(
+    [
+      '../src/contexts/SignalRContext/types.ts',
+      '../src/utils/pendingPreferences.ts',
+      '../src/utils/guestDefaultPreferenceGate.ts',
+      '../src/types/userPreferences.ts'
+    ].map(async (file) => import(await compileTree(file)))
+  );
+
+/**
+ * The session preferences provider for the signed-in admin of `sessionId`, with every preference
+ * read held until the test answers it (`reads`, from `heldPage`).
+ */
+export const mountSessionPreferences = async (sessionId) => {
+  const [signalRTypes, pending, guestGate, preferenceTypes] = await sessionPreferenceModules();
+  const { hooks, draw, unmount } = hookStore();
+  const socket = eventHub();
+  let page;
+  const SessionPreferences = make(
+    SESSION_PREFERENCES,
+    'SessionPreferencesProvider',
+    withStubs(SESSION_PREFERENCES, {
+      ...signalRTypes,
+      ...pending,
+      ...guestGate,
+      ...preferenceTypes,
+      React: { ...React, ...hooks },
+      ...hooks,
+      useSignalR: () => socket,
+      useAuth: () => ({ isAdmin: true, hasSession: true, sessionId, isLoading: false }),
+      useReconnectRefetch: () => undefined,
+      ApiService: { getFetchOptions: () => ({}) },
+      assertOk: async (response) => response,
+      getErrorMessage: (error) => error.message,
+      getCachedDefaultGuestPreferences: () => ({}),
+      APP_EVENTS: { PREFERENCE_CHANGED: 'preference-changed' },
+      SessionPreferencesContext: { Provider: 'Provider' }
+    })
+  );
+  const shown = () => draw(() => SessionPreferences({ children: null })).props.value;
+  page = heldPage(shown, unmount);
+  const shipped = globalThis.fetch;
+  globalThis.fetch = (url) => page.held('fetch')(String(url));
+  return {
+    ...page,
+    socket,
+    shown,
+    unmount: () => {
+      unmount();
+      globalThis.fetch = shipped;
+    }
+  };
+};

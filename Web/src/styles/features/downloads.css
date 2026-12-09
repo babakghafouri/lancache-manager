@@ -1,0 +1,1635 @@
+@layer components {
+  /* ===== DOWNLOADS PAGE - MOBILE BANNER IMPROVEMENTS ===== */
+
+  /*
+   * Steam header images are 460x215 (2.14:1 aspect ratio)
+   * On mobile, we use aspect-ratio to maintain proper proportions
+   * and avoid cropping/blurring that comes from forced dimensions
+   */
+
+  /* Banner placeholder with service icon */
+  .download-banner-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    background: var(--theme-bg-secondary);
+    padding: 1rem;
+  }
+
+  /* ===== NORMAL VIEW - DOWNLOAD CARDS =====
+   * Collapsed card = banner thumbnail + readable summary; details live in the
+   * expandable region below. The banner box is aspect-locked to the Steam
+   * header ratio (460x215) so artwork is never cropped, and the card has no
+   * height clamp so the summary is never clipped. */
+
+  .dl-card {
+    border-radius: var(--theme-border-radius-lg);
+    border: 1px solid var(--theme-border-primary);
+    background: var(--theme-bg-secondary);
+    overflow: hidden;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .dl-card:not(.dl-card-expanded):hover {
+    border-color: var(--theme-primary);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px var(--theme-shadow-black);
+  }
+
+  /* Dark themes draw no shadow: the hover lift keeps its border change and movement. */
+  [data-theme='dark'] .dl-card:not(.dl-card-expanded):hover {
+    box-shadow: none;
+  }
+
+  .dl-card-expanded {
+    border-color: var(--theme-primary);
+    box-shadow: 0 0 0 1px var(--theme-primary);
+  }
+
+  .dl-card-evicted {
+    opacity: 0.6;
+  }
+
+  /* The whole collapsed summary is one click target */
+  .dl-card-header {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .dl-card-header:hover {
+    background: var(--theme-bg-tertiary);
+  }
+
+  .dl-card-header:focus-visible {
+    outline: 2px solid var(--theme-primary);
+    outline-offset: -2px;
+  }
+
+  .dl-card-banner {
+    position: relative;
+    flex-shrink: 0;
+    width: 100%;
+    aspect-ratio: 460 / 215;
+    overflow: hidden;
+    background: var(--theme-bg-tertiary);
+  }
+
+  .dl-card-banner .download-banner-placeholder {
+    background: var(--theme-bg-tertiary);
+  }
+
+  .dl-card-banner-img,
+  .card-grid-banner-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .dl-card-body {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem 1rem;
+  }
+
+  .dl-card-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.625rem;
+    min-width: 0;
+  }
+
+  .dl-card-name {
+    flex: 1 1 12rem;
+    min-width: 0;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--theme-text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .dl-card-title-end {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .dl-card-meta {
+    font-size: var(--font-size-xs);
+    color: var(--theme-text-muted);
+    white-space: nowrap;
+  }
+
+  .dl-card-chevron {
+    flex-shrink: 0;
+    color: var(--theme-text-muted);
+    transition: transform 0.2s ease;
+  }
+
+  .dl-card-expanded .dl-card-chevron {
+    transform: rotate(180deg);
+    color: var(--theme-primary);
+  }
+
+  /* Labeled readout strip: value over a small caps label. Two columns on
+     phones, one row on larger screens. */
+  .dl-card-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem 1rem;
+  }
+
+  .dl-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .dl-stat-value {
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--theme-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dl-stat-value-muted {
+    color: var(--theme-text-muted);
+    font-weight: 500;
+  }
+
+  /* The cache-hit percentage carries .cache-hit for its green, but that class (badges.css)
+     only ties .dl-stat-value on specificity and loses the source-order race, so the number
+     rendered plain white. Compound it, the same way clients.css does with .clients-cell.cache-hit. */
+  .dl-stat-value.cache-hit {
+    color: var(--theme-success-text);
+  }
+
+  /* Weight/uppercase/color come from the shared .caps-label; keep the smaller
+     2xs size, 0.07em tracking and truncation. */
+  /* Compounds .caps-label so the smaller size + wider tracking win regardless of
+     cross-chunk bundle order (see patterns.css). */
+  .caps-label.dl-stat-label {
+    font-size: var(--font-size-2xs);
+    letter-spacing: 0.07em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (min-width: 640px) {
+    .dl-card-header {
+      flex-direction: row;
+      align-items: center;
+    }
+
+    .dl-card-banner {
+      width: 280px;
+      align-self: center;
+      margin: 0.875rem 0 0.875rem 0.875rem;
+      border-radius: var(--theme-border-radius);
+      border: 1px solid var(--theme-border-well);
+      background-clip: padding-box;
+    }
+
+    .dl-card-banner-lg .dl-card-banner {
+      width: 340px;
+    }
+
+    .dl-card-body {
+      padding: 0.875rem 1.25rem;
+    }
+
+    .dl-card-stats {
+      display: flex;
+      gap: 2.25rem;
+    }
+  }
+
+  /* ===== COMPACT VIEW MOBILE IMPROVEMENTS ===== */
+
+  /* Compact view expanded section with banner */
+  .compact-expanded-banner {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 460 / 215;
+    border-radius: var(--theme-border-radius);
+    overflow: hidden;
+    margin-bottom: 0.75rem;
+  }
+
+  @media (min-width: 640px) {
+    .compact-expanded-banner {
+      width: 100px;
+      height: 46px;
+      aspect-ratio: auto;
+      margin-bottom: 0;
+    }
+  }
+
+  /* ===== DOWNLOADS HEADER ===== */
+
+  .downloads-header {
+    position: relative;
+    padding: 1.25rem;
+    border-radius: var(--theme-border-radius-lg);
+    background: var(--theme-card-bg);
+    border: 1px solid var(--theme-border-primary);
+    overflow: hidden;
+  }
+
+  .downloads-header .header-content {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    .downloads-header .header-content {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+    }
+  }
+
+  .downloads-header .speed-section {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .downloads-header .speed-indicator {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    border-radius: var(--theme-border-radius-lg);
+    background: var(--theme-bg-tertiary);
+    border: 1px solid var(--theme-border-secondary);
+  }
+
+  .downloads-header .speed-indicator.active {
+    border-color: var(--theme-success-on-border);
+    background: var(--theme-success-on-bg);
+  }
+
+  .downloads-header .speed-ring {
+    position: absolute;
+    inset: -3px;
+    /* The same token as the indicator it wraps, not that token plus a fixed offset: an additive
+       calc keeps its 2px when the theme zeroes the token for sharp corners, so the ring stayed
+       rounded around a square box. */
+    border-radius: var(--theme-border-radius-lg);
+    border: 2px solid transparent;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .downloads-header .speed-indicator.active .speed-ring {
+    opacity: 1;
+    border-color: var(--theme-success);
+    animation: header-pulse-ring 2s ease-out infinite;
+  }
+
+  @keyframes header-pulse-ring {
+    0% {
+      transform: scale(1);
+      opacity: 0.8;
+    }
+    100% {
+      transform: scale(1.15);
+      opacity: 0;
+    }
+  }
+
+  .downloads-header .speed-icon {
+    color: var(--theme-text-muted);
+    transition:
+      color 0.3s ease,
+      transform 0.3s ease;
+  }
+
+  .downloads-header .speed-indicator.active .speed-icon {
+    color: var(--theme-success);
+    animation: header-icon-pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes header-icon-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.1);
+    }
+  }
+
+  .downloads-header .speed-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .downloads-header .speed-value {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  .downloads-header .speed-number {
+    font-size: var(--font-size-4xl);
+    font-weight: 700;
+    line-height: 1;
+    color: var(--theme-text-primary);
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s ease;
+  }
+
+  .downloads-header .speed-number.active {
+    color: var(--theme-success);
+  }
+
+  .downloads-header .speed-unit {
+    font-size: var(--font-size-md);
+    font-weight: 500;
+    color: var(--theme-text-muted);
+  }
+
+  /* The live counts or the idle status: plain muted text under the speed, apart by space. */
+  .downloads-header .stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    margin-top: 0.25rem;
+    font-size: var(--font-size-sm);
+  }
+
+  .downloads-header .right-section {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 768px) {
+    .downloads-header .right-section {
+      align-items: flex-end;
+    }
+  }
+
+  /* Today and Hit rate: two label-value rows on one recessed well, apart by space. The well
+     spans the tab pair's width above it. */
+  .downloads-header .today-stats {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+  }
+
+  /* Phones: each row's help button takes taps across 44px, so the rows sit far enough apart
+     that the two tap areas do not overlap. */
+  @media (max-width: 639.98px) {
+    .downloads-header .today-stats {
+      gap: 1.25rem;
+    }
+  }
+
+  .downloads-header .today-stats.disabled {
+    opacity: 0.5;
+  }
+
+  .downloads-header .stat-pair {
+    align-items: center;
+  }
+
+  /* One value size for both rows; the help icon sits right after its value. */
+  .downloads-header .stat-pair__value {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* Downloads Header - Mobile overrides */
+  @media (max-width: 767.98px) {
+    .downloads-header {
+      padding: 1rem;
+    }
+
+    .downloads-header .speed-indicator {
+      width: 56px;
+      height: 56px;
+    }
+
+    .downloads-header .speed-icon {
+      width: 22px;
+      height: 22px;
+    }
+
+    .downloads-header .speed-number {
+      font-size: var(--font-size-2xl);
+    }
+
+    /* The tab pair and the Today and Hit rate rows stack at full width under the speed. */
+    .downloads-header .right-section {
+      align-items: stretch;
+    }
+
+    /* The tab pair spans the row on narrow screens, so both segments stay thumb-sized. */
+    .downloads-header .segmented-control-container {
+      width: 100%;
+    }
+
+    .downloads-header .segmented-control-button {
+      flex: 1;
+    }
+  }
+
+  /* ===== CARD GRID LAYOUT ===== */
+
+  /* Top inset gives the first row's hover raise (translateY(-2px) + shadow) room
+     inside the clipping scroll ancestor. Rows already space themselves with
+     padding-bottom, so in the virtualized grid only row 0 needs the inset. */
+  .card-grid-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 1rem;
+    padding-top: 0.25rem;
+  }
+
+  .virtual-list-parent-cardgrid .virtual-grid-row[data-index='0'] {
+    padding-top: 0.25rem;
+  }
+
+  .card-grid-container.card-size-small {
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  }
+
+  .card-grid-container.card-size-large {
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  }
+  /* Phone: a ~348px content column takes either two cards or one, so the desktop 200/280/360
+     tracks all collapse to a single full-width column and the three sizes render identically.
+     Small goes two-up here; medium and large both mean one per row. Large also has to drop its
+     360px floor, which is wider than the column itself and pushed the grid into a horizontal
+     overflow (measured 360px of card inside a 348px container). */
+  @media (max-width: 639.98px) {
+    .card-grid-container.card-size-small {
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    }
+
+    .card-grid-container,
+    .card-grid-container.card-size-large {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .card-grid-item {
+    border-radius: var(--theme-border-radius-lg);
+    border: 1px solid var(--theme-border-primary);
+    background: var(--theme-card-bg);
+    overflow: hidden;
+    cursor: pointer;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease,
+      transform 0.15s ease;
+  }
+
+  .card-grid-item:hover {
+    border-color: var(--theme-primary);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px var(--theme-shadow-black);
+  }
+
+  .card-grid-item:active {
+    transform: translateY(0);
+    box-shadow: 0 1px 4px var(--theme-shadow-black);
+  }
+
+  [data-theme='dark'] .card-grid-item:hover,
+  [data-theme='dark'] .card-grid-item:active {
+    box-shadow: none;
+  }
+
+  .card-grid-item-banner {
+    width: 100%;
+    aspect-ratio: 460 / 215;
+    overflow: hidden;
+    background: var(--theme-bg-secondary);
+  }
+
+  .card-grid-item-info {
+    padding: 0.75rem;
+  }
+
+  .card-grid-item-name {
+    font-weight: 600;
+    color: var(--theme-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card-grid-item-stats {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    font-size: var(--font-size-base);
+    color: var(--theme-text-secondary);
+  }
+
+  /* Banner-only mode: show just the game banner with no info text */
+  .card-grid-item.banner-only {
+    border-radius: var(--theme-border-radius-lg);
+    overflow: hidden;
+  }
+
+  .card-grid-item.banner-only .card-grid-item-banner {
+    border-radius: var(--theme-border-radius-lg);
+  }
+
+  /* ===== GAME DETAIL DRAWER ===== */
+  /* Base drawer theme (bg, border, text, close-button) is in drawer.css (unlayered)
+     so it always applies regardless of @layer ordering in production builds. */
+
+  .drawer-banner-wrapper {
+    width: calc(100% + 2rem);
+    margin: -1rem -1rem 1rem -1rem;
+    aspect-ratio: 460 / 215;
+    border-radius: 0;
+    overflow: hidden;
+    background: var(--theme-bg-secondary);
+  }
+
+  .drawer-banner-image {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .drawer-detail-content {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Session IP group: expanded rows area gets a subtle elevated background
+     so content is visually distinct from the drawer body */
+  .drawer-detail-content .divide-y {
+    background-color: var(--theme-bg-surface);
+  }
+
+  /* Session rows inside the drawer: distinct hover from the IP group header */
+  .drawer-detail-content .divide-y > div {
+    transition: background-color 0.15s ease;
+  }
+
+  .drawer-detail-content .divide-y > div:hover {
+    background-color: var(--theme-bg-surface-hover) !important;
+  }
+
+  /* Hover states on interactive elements within drawer */
+  .drawer-detail-content button:hover,
+  .drawer-detail-content .space-y-4 > div > button:hover {
+    background: var(--theme-bg-surface-hover);
+  }
+
+  /* ===== ACTIVE DOWNLOADS VIEW ===== */
+
+  /* Active downloads list */
+  .active-downloads-view {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .active-downloads-view .view-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.25rem;
+  }
+
+  .active-downloads-view .refresh-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.6rem;
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    color: var(--theme-text-muted);
+    background: var(--theme-bg-surface);
+    border: 1px solid var(--theme-border-secondary);
+    border-radius: var(--theme-border-radius);
+    cursor: pointer;
+    transition:
+      color 0.2s ease,
+      background-color 0.2s ease,
+      border-color 0.2s ease;
+  }
+
+  .active-downloads-view .refresh-btn:hover {
+    color: var(--theme-text-primary);
+    background: var(--theme-bg-surface-hover);
+    border-color: var(--theme-border-primary);
+  }
+
+  .active-downloads-view .refresh-btn svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .active-downloads-view .downloads-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .active-downloads-view .download-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    border-radius: var(--theme-border-radius-lg);
+    background: var(--theme-bg-secondary);
+    border: 1px solid var(--theme-border-secondary);
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .active-downloads-view .download-item:hover {
+    border-color: var(--theme-border-primary);
+    box-shadow: 0 2px 8px var(--theme-shadow-black);
+  }
+
+  [data-theme='dark'] .active-downloads-view .download-item:hover {
+    box-shadow: none;
+  }
+
+  .active-downloads-view .download-item.top {
+    background: linear-gradient(
+      135deg,
+      var(--theme-success-on-bg) 0%,
+      var(--theme-bg-secondary) 100%
+    );
+    border-color: var(--theme-success-on-border);
+  }
+
+  .active-downloads-view .download-avatar {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--theme-border-radius);
+    flex-shrink: 0;
+    background: var(--theme-bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .active-downloads-view .download-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+  }
+
+  .active-downloads-view .download-avatar .fallback-icon {
+    color: var(--theme-text-muted);
+  }
+
+  .active-downloads-view .active-indicator {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--theme-success);
+    border: 2px solid var(--theme-bg-secondary);
+    animation: active-pulse-dot 1.5s ease-in-out infinite;
+  }
+
+  @keyframes active-pulse-dot {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 var(--theme-success-strong);
+    }
+    50% {
+      box-shadow: 0 0 0 4px transparent;
+    }
+  }
+
+  .active-downloads-view .download-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .active-downloads-view .download-name-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.25rem;
+    min-width: 0;
+  }
+
+  .active-downloads-view .download-name {
+    font-size: var(--font-size-md);
+    font-weight: 600;
+    color: var(--theme-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .active-downloads-view .download-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: var(--font-size-sm);
+    color: var(--theme-text-muted);
+  }
+
+  .active-downloads-view .meta-item {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .active-downloads-view .meta-divider {
+    color: var(--theme-border-secondary);
+  }
+
+  /* Weight only. The color is the shared hit-rate band, which this rule used to out-rank. */
+  .active-downloads-view .cache-hit {
+    font-weight: 500;
+  }
+
+  .active-downloads-view .download-speed {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex-shrink: 0;
+  }
+
+  .active-downloads-view .speed-value {
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    color: var(--theme-success);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Uppercase/muted/weight come from .caps-label; keep 2xs size + 0.05em tracking.
+     Compounds so overrides win regardless of chunk order. */
+  .active-downloads-view .caps-label.speed-label {
+    font-size: var(--font-size-2xs);
+    letter-spacing: 0.05em;
+  }
+
+  .active-downloads-view .summary-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    margin-top: 0.5rem;
+    border-radius: var(--theme-border-radius);
+    background: var(--theme-bg-tertiary);
+    border: 1px solid var(--theme-border-secondary);
+    font-size: var(--font-size-sm);
+    color: var(--theme-text-muted);
+  }
+
+  .active-downloads-view .summary-stat {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .active-downloads-view .summary-stat strong {
+    color: var(--theme-text-primary);
+    font-weight: 600;
+  }
+
+  /* Active Downloads View - Mobile overrides */
+  @media (max-width: 767.98px) {
+    .active-downloads-view .download-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--theme-border-radius);
+    }
+
+    .active-downloads-view .download-item {
+      gap: 0.75rem;
+      padding: 0.75rem;
+    }
+
+    .active-downloads-view .download-name {
+      font-size: var(--font-size-base);
+    }
+
+    .active-downloads-view .download-meta {
+      font-size: var(--font-size-xs);
+      gap: 0.35rem;
+    }
+
+    .active-downloads-view .summary-footer {
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      font-size: var(--font-size-xs);
+      justify-content: center;
+    }
+  }
+
+  /* ===== DOWNLOADS TAB - MOBILE CONTROLS ===== */
+
+  /* Search row with settings gear on mobile */
+  .downloads-search-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  .downloads-search-row .search-input-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* View mode and hit filter row on mobile. The two controls share the row and grow to
+     fill it; a row that can no longer hold both (longer translated segment labels on a
+     360px screen) puts the second control on its own line instead of letting it hang
+     outside the panel. */
+  .downloads-view-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  /* Zero basis, not auto: with auto the four-icon control measures wider than the
+     three-label one, so the seam between them sits a few px right of the seam the
+     50/50 dropdown rows above draw. */
+  .downloads-view-row .segmented-control-container {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* The tooltip wrapper is the container's flex item, so the split lands on it and the
+     button fills it. Narrower side padding than the default segment keeps both controls
+     on one line down to 360px. */
+  .downloads-view-row .segmented-control-slot {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .downloads-view-row .segmented-control-button {
+    width: 100%;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+
+  /* Sort dropdown trigger (desktop toolbar): wide enough for the longest label,
+     "Sort: Worst Cache" (the English set is the widest - CJK translations are
+     shorter), so switching sort options never truncates the text or resizes
+     the button. The row this sits in is hidden below the `sm` breakpoint
+     (see DownloadsTab.tsx), where a separate flex-1 trigger is used instead. */
+  .downloads-sort-trigger {
+    min-width: 12rem;
+  }
+
+  /* ===== SESSION FILTER BAR ===== */
+
+  .session-filter-bar-wrapper {
+    margin-bottom: 0.75rem;
+  }
+
+  /* Surface (bg/border/radius/overflow) comes from .well-surface; menus portal to
+     document body so overflow:hidden on the bar does not clip them. */
+  .session-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.625rem;
+    background-clip: padding-box;
+  }
+
+  .session-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+  }
+
+  /* Weight/uppercase/color come from the shared .caps-label; keep the smaller
+     2xs size and 0.07em tracking. */
+  .caps-label.session-filter-label {
+    font-size: var(--font-size-2xs);
+    letter-spacing: 0.07em;
+    white-space: nowrap;
+  }
+
+  .session-filter-pills {
+    display: flex;
+    gap: 0.2rem;
+  }
+
+  /* Make dropdown triggers match pill button sizing. `height: auto` reclaims the box from
+     EnhancedDropdown's desktop size-prop h-* utility (min-height:0 alone no longer shrinks
+     it now that the trigger has an explicit height rather than an emergent one). */
+  .session-filter-bar .msd-trigger,
+  .session-filter-bar .ed-trigger {
+    height: auto;
+    padding: 0.2rem 0.5rem;
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    line-height: 1.4;
+    min-height: 0;
+    gap: 0.35rem;
+    border-radius: var(--theme-border-radius);
+  }
+
+  .session-filter-bar .msd-trigger svg,
+  .session-filter-bar .ed-trigger svg {
+    width: 0.7rem;
+    height: 0.7rem;
+  }
+
+  .session-filter-bar .msd-trigger span[class*='rounded-full'] {
+    min-width: 0.85rem;
+    height: 0.85rem;
+    font-size: var(--font-size-2xs);
+    padding: 0 0.2rem;
+  }
+
+  .session-filter-ip-select {
+    width: 11rem;
+  }
+
+  .session-filter-bar .ed-trigger {
+    min-width: 7rem;
+  }
+
+  .session-filter-count {
+    font-size: var(--font-size-xs);
+    color: var(--theme-text-muted);
+    white-space: nowrap;
+    margin-left: auto;
+  }
+
+  .session-filter-clear {
+    padding: 0.2rem 0.55rem;
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    line-height: 1.4;
+    border: 1px solid var(--theme-border-secondary);
+    border-radius: var(--theme-border-radius);
+    background: transparent;
+    color: var(--theme-text-muted);
+    cursor: pointer;
+    transition:
+      background 0.15s ease,
+      border-color 0.15s ease,
+      color 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .session-filter-clear:hover {
+    background: var(--theme-bg-surface-hover);
+    border-color: var(--theme-border-primary);
+    color: var(--theme-text-primary);
+  }
+
+  /* ===== SECTION DIVIDERS ===== */
+
+  /* A section heading: set apart by the gap above it and its heading, no rule line. */
+  .section-divider-inner {
+    display: flex;
+    align-items: stretch;
+    padding-top: 0.75rem;
+  }
+
+  .section-divider-accent {
+    width: 3px;
+    flex-shrink: 0;
+    border-radius: var(--theme-border-radius-sm);
+    background: var(--theme-primary);
+    margin-right: 0.75rem;
+  }
+
+  .section-divider-content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 0.15rem 0;
+  }
+
+  .section-divider-title {
+    font-size: var(--font-size-base);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--theme-text-primary);
+    line-height: 1.3;
+  }
+
+  .section-divider-description {
+    font-size: var(--font-size-xs);
+    font-weight: 400;
+    color: var(--theme-text-muted);
+    line-height: 1.4;
+    letter-spacing: 0.01em;
+  }
+
+  /* Session filter bar - mobile overrides */
+  @media (max-width: 767.98px) {
+    .session-filter-bar {
+      flex-direction: column;
+      gap: 0.4rem;
+      padding: 0.5rem;
+    }
+
+    .session-filter-group {
+      width: 100%;
+      justify-content: space-between;
+      flex-shrink: 1;
+    }
+
+    .session-filter-label {
+      font-size: var(--font-size-2xs);
+      min-width: 3.5rem;
+    }
+
+    .session-filter-pills {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .session-filter-clear {
+      font-size: var(--font-size-2xs);
+      padding: 0.15rem 0.4rem;
+    }
+
+    .session-filter-ip-select {
+      width: auto;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .session-filter-bar .ed-trigger {
+      min-width: 6rem;
+    }
+
+    .session-filter-count {
+      text-align: center;
+      margin-left: 0;
+    }
+
+    .session-filter-clear {
+      width: 100%;
+      text-align: center;
+    }
+  }
+
+  /* ===== RETRO VIEW - INSTRUMENT TABLE =====
+   * The retro voice: mono readouts with tabular numerals, small-caps mono
+   * headers, tri-color accent stripes, split hit/miss bar and dial gauge.
+   * Column alignment discipline: text columns left, numeric readouts right,
+   * badges/bars/gauge centered - headers match their cells. */
+
+  .retro-table-container {
+    --retro-mono:
+      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+      monospace;
+  }
+
+  /* Sticky header strip */
+  .retro-header-row {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    align-items: center;
+    padding: 0.625rem 1rem;
+    background: var(--theme-bg-tertiary);
+    border-bottom: 1px solid var(--theme-border-secondary);
+    font-family: var(--retro-mono);
+    font-size: 11px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--theme-text-secondary);
+  }
+
+  /* Column resize dividers: a 10px hit strip straddling each header cell
+     boundary (the last column's strip stays inside its cell so it cannot add
+     horizontal overflow). Thin marker at rest; full-height line while
+     hovered, keyboard-focused, or dragging. */
+  .retro-resize-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -5px;
+    width: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 10;
+  }
+
+  .retro-resize-handle:focus-visible {
+    outline: none;
+  }
+
+  .retro-resize-handle-last {
+    right: 0;
+    justify-content: flex-end;
+  }
+
+  .retro-resize-handle-line {
+    width: 1px;
+    height: 1rem;
+    border-radius: var(--theme-border-radius-sm);
+    background: var(--theme-primary);
+    opacity: 0.3;
+  }
+
+  .retro-resize-handle:hover .retro-resize-handle-line,
+  .retro-resize-handle:focus-visible .retro-resize-handle-line,
+  .retro-resize-handle:active .retro-resize-handle-line {
+    width: 2px;
+    height: 100%;
+    opacity: 1;
+  }
+
+  /* While a divider drag is active the pointer can leave the 10px strip;
+     keep the resize cursor and suppress text selection everywhere until the
+     pointer is released. */
+  body.retro-col-resizing,
+  body.retro-col-resizing * {
+    cursor: col-resize !important;
+    user-select: none !important;
+  }
+
+  /* Body rows: efficiency accent stripe + zebra tint (no divider; the zebra
+     stripe separates rows, matching the shared DataTable's striped mode) */
+  .retro-body-row {
+    padding: 0.625rem 1rem;
+  }
+
+  .retro-row {
+    position: relative;
+    width: 100%;
+    transition: background-color 0.15s ease;
+  }
+
+  .retro-row::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    opacity: 0.75;
+    pointer-events: none;
+  }
+
+  /* The stripe reads the same four band inks as the gauge beside it, so one hit rate is one
+     color everywhere it appears. */
+  .retro-row-accent-success::before {
+    background: var(--theme-success-text);
+  }
+
+  .retro-row-accent-warning::before {
+    background: var(--theme-warning-text);
+  }
+
+  .retro-row-accent-error::before {
+    background: var(--theme-warning);
+  }
+
+  .retro-row-accent-critical::before {
+    background: var(--theme-error-text);
+  }
+
+  .retro-row-alt {
+    background-color: var(--theme-bg-tertiary-muted);
+  }
+
+  .retro-row:hover {
+    background-color: var(--theme-bg-hover);
+  }
+
+  .retro-row-alt:hover {
+    background-color: var(--theme-bg-tertiary-strong);
+  }
+
+  .retro-row-evicted {
+    opacity: 0.6;
+  }
+
+  /* Stacked start / end timestamp readout */
+  .retro-time {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+    font-family: var(--retro-mono);
+    font-size: 12px;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    color: var(--theme-text-secondary);
+  }
+
+  .retro-time-end {
+    color: var(--theme-text-muted);
+  }
+
+  /* Phone row title: one line always. The size steps down (useFitTextSize) before the
+     ellipsis is allowed to appear, so most titles read in full at a smaller size rather
+     than being cut. Compound selectors so the step wins over the base in every chunk order. */
+  .retro-title-fit {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--theme-text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .retro-title-fit.retro-title-fit-xs {
+    font-size: 12px;
+  }
+
+  .retro-title-fit.retro-title-fit-2xs {
+    font-size: 11px;
+  }
+
+  /* Phone row: the size / session-count line sits a step lighter than the client line
+     above it so the two gray lines read as two facts, not one run-on. */
+  .retro-row-meta {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--theme-text-muted);
+  }
+
+  /* Phone row: the dial is a summary beside a bar that already tells the story, so it
+     takes less height than the desktop column version. The svg carries a viewBox so it
+     scales with its box. */
+  .retro-mobile-gauge .retro-gauge-dial,
+  .retro-mobile-gauge .retro-gauge-dial svg {
+    width: 34px;
+    height: 34px;
+  }
+
+  .retro-mobile-gauge .retro-gauge-value {
+    font-size: 10px;
+  }
+
+  .retro-mobile-gauge .retro-gauge-label {
+    font-size: 8px;
+  }
+
+  /* Phone row: the speed sits beside the dates with no column header to name it, so it
+     carries the header's own label in the same small-caps mono voice. */
+  .retro-row-speed-label {
+    font-family: var(--retro-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--theme-text-muted);
+  }
+
+  /* Mono numeric readouts (depot, client, speed) + small sub-lines */
+  .retro-mono-value {
+    font-family: var(--retro-mono);
+    font-size: 12px;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .retro-sub-value {
+    font-family: var(--retro-mono);
+    font-size: 10px;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+    color: var(--theme-text-muted);
+  }
+
+  /* Game artwork thumb + service-icon placeholder share one box */
+  .retro-banner-img {
+    width: 104px;
+    height: 48px;
+    border-radius: var(--theme-border-radius);
+    object-fit: cover;
+    object-position: center;
+  }
+
+  .retro-banner-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 104px;
+    height: 48px;
+    border-radius: var(--theme-border-radius);
+    background: var(--theme-bg-tertiary);
+  }
+
+  /* Split hit/miss cache bar with mono byte labels */
+  .retro-cache-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .retro-cache-bar {
+    display: flex;
+    width: 100%;
+    height: 0.375rem;
+    border-radius: 9999px;
+    overflow: hidden;
+    background: var(--theme-progress-bg);
+  }
+
+  .retro-cache-bar-hit {
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      var(--theme-chart-cache-hit),
+      var(--theme-chart-hit-highlight)
+    );
+    transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .retro-cache-bar-miss {
+    height: 100%;
+    background: linear-gradient(90deg, var(--theme-error), var(--theme-chart-miss-deep));
+    transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .retro-cache-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+    font-family: var(--retro-mono);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .retro-cache-label-hit {
+    color: var(--theme-chart-cache-hit);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .retro-cache-label-miss {
+    color: var(--theme-error);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Dial gauge - color comes from the tier class */
+  .retro-gauge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.125rem;
+  }
+
+  .retro-gauge-dial {
+    position: relative;
+    width: 44px;
+    height: 44px;
+  }
+
+  .retro-gauge-arc {
+    transition: stroke-dashoffset 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .retro-gauge-value {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--retro-mono);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .retro-gauge-label {
+    font-family: var(--retro-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .retro-skeleton-bar {
+    height: 0.625rem;
+    border-radius: var(--theme-border-radius-sm);
+  }
+
+  .retro-skeleton-bar + .retro-skeleton-bar {
+    margin-top: 0.375rem;
+  }
+
+  .retro-skeleton-bar-sub {
+    height: 0.5rem;
+    opacity: 0.6;
+  }
+
+  .retro-skeleton-banner {
+    width: 104px;
+    height: 48px;
+    border-radius: var(--theme-border-radius);
+  }
+
+  .retro-skeleton-gauge {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 4px solid var(--theme-bg-tertiary);
+  }
+
+  /* Empty-state decorative dots */
+  .retro-empty-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: var(--theme-text-muted);
+    animation: retro-empty-pulse 1.5s ease-in-out infinite;
+  }
+
+  .retro-empty-dot:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .retro-empty-dot:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+
+  @keyframes retro-empty-pulse {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 0.7;
+    }
+  }
+
+  /* ===== PAGINATION - CARD BLEED & MOBILE ===== */
+
+  /*
+   * Pagination card bleed: extends pagination bar to parent card edges.
+   * Uses CSS custom property --pagination-offset set inline by the component.
+   * Negative margins only apply on md+ screens to avoid mobile overflow.
+   */
+  .pagination-card-bleed {
+    padding-left: var(--pagination-offset, 1.5rem);
+    padding-right: var(--pagination-offset, 1.5rem);
+    padding-bottom: var(--pagination-offset, 1.5rem);
+  }
+
+  @media (min-width: 768px) {
+    .pagination-card-bleed {
+      margin-left: calc(-1 * var(--pagination-offset, 1.5rem));
+      margin-right: calc(-1 * var(--pagination-offset, 1.5rem));
+      margin-bottom: calc(-1 * var(--pagination-offset, 1.5rem));
+    }
+  }
+
+  /* Evicted row dimming for dashboard recent downloads */
+  .evicted-row {
+    opacity: 0.6;
+  }
+
+  /* ===== DOWNLOADS SETTINGS PANEL (gear toggle) ===== */
+
+  /* Height animates via the grid-rows idiom (grid-template-rows 0fr -> 1fr)
+     so opening AND closing both slide instead of the card snapping to size. */
+  .downloads-settings-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .downloads-settings-panel.is-open {
+    grid-template-rows: 1fr;
+  }
+
+  .downloads-settings-panel-inner {
+    min-height: 0;
+    overflow: hidden;
+    /* Collapsed content stays mounted; keep it out of the tab order and
+       accessibility tree, but only after the collapse transition finishes. */
+    visibility: hidden;
+    transition: visibility 0s linear 0.25s;
+  }
+
+  .downloads-settings-panel.is-open .downloads-settings-panel-inner {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  .downloads-settings-panel-content {
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--theme-border-secondary);
+    opacity: 0;
+    transform: translateY(-8px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .downloads-settings-panel.is-open .downloads-settings-panel-content {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Gear trigger reflects the open state: primary fill + rotated icon */
+  @media (prefers-reduced-motion: reduce) {
+    .downloads-settings-panel,
+    .downloads-settings-panel-inner,
+    .downloads-settings-panel-content,
+    .card-grid-item,
+    .dl-card,
+    .dl-card-chevron,
+    .retro-row,
+    .retro-cache-bar-hit,
+    .retro-cache-bar-miss,
+    .retro-gauge-arc {
+      transition: none;
+    }
+
+    .card-grid-item:hover,
+    .card-grid-item:active,
+    .dl-card:not(.dl-card-expanded):hover {
+      transform: none;
+    }
+
+    .retro-empty-dot {
+      animation: none;
+    }
+
+    /* Still the continuous header/live-download motion for reduced-motion users. */
+    .downloads-header .speed-indicator.active .speed-ring,
+    .downloads-header .speed-indicator.active .speed-icon,
+    .active-downloads-view .active-indicator {
+      animation: none;
+    }
+  }
+}

@@ -1,0 +1,156 @@
+@layer base {
+  /* Tells the browser which palette to paint the parts of the page it owns rather than we do:
+     number-input spinners, date and color pickers, the <select> popup list, and the default
+     scrollbar on any surface our own scrollbar rules do not reach. Left unset, all of those
+     render light on top of a dark theme.
+
+     Dark is the default rather than the light one the property itself defaults to, because the
+     preload script in index.html falls back to a dark page when it cannot read localStorage and
+     leaves data-theme unset on that path, so no attribute means dark here. Themes declare
+     light-or-dark as meta.isDark, which theme.service.ts writes to the root as
+     data-theme="dark"|"light" - so an uploaded theme flips these controls with it. */
+  :root {
+    color-scheme: dark;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+  }
+
+  /* Selected text. The 0.4-alpha step of the selected-surface family rather than its resting
+     0.25: at 0.25 the highlight sits 1.23-1.55 against the page across the nine shipped themes,
+     which does not read as a selection. At 0.4 it is 1.47-2.06 and the text over it still holds
+     5.00:1 in the worst theme. The text color is the normal one on purpose - a primary-hued
+     text on a primary-tinted fill collapses into the fill wherever a theme's primary runs light. */
+  ::selection {
+    background-color: var(--theme-selected-bg-hover);
+    color: var(--theme-selected-text);
+  }
+
+  /* A field the browser has filled in for you. Chrome paints those with its own pale yellow
+     through a UA rule that background-color cannot override, so the fill has to be an inset
+     shadow large enough to cover the box and the glyphs have to be re-colored through
+     text-fill-color. All four states are listed because the UA rule is re-applied per state,
+     so a focused autofilled field reverts to yellow if :focus is left out. Every sign-in and
+     first-run form here carries autocomplete="username" and "current-password", so this is the
+     normal appearance of those fields, not an edge case. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px var(--theme-input-bg) inset;
+    -webkit-text-fill-color: var(--theme-text-primary);
+    caret-color: var(--theme-text-primary);
+  }
+
+  html {
+    /* Reserve space for scrollbar to prevent layout shift */
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+
+  html.modal-open {
+    /* Lock scroll when a modal/drawer is open while preserving scrollbar gutter */
+    overflow-y: hidden !important;
+    scrollbar-gutter: stable !important;
+  }
+
+  body {
+    /* The body shows through the scrollbar gutter reserved above and during overscroll,
+       so it has to track the active theme instead of a fixed palette color. The fallbacks
+       cover the boot path where the head script cannot read localStorage and therefore
+       never defines these properties. */
+    background-color: var(--theme-bg-primary, #111827);
+    color: var(--theme-text-primary, #ffffff);
+    font-family: var(--font-sans);
+    /* Use clip so sticky descendants still track the viewport when html owns vertical scrolling. */
+    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
+  }
+
+  /* Suppress mobile tap highlight and Tailwind ring utilities globally */
+  *,
+  *::before,
+  *::after {
+    -webkit-tap-highlight-color: transparent;
+    /* Suppress Tailwind ring utilities (they create unthemed focus rings) */
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-color: transparent;
+    --tw-ring-opacity: 0;
+    --tw-ring-offset-width: 0px;
+    --tw-ring-offset-color: transparent;
+  }
+
+  /* Suppress click/touch focus rings (mouse/touch), keep keyboard rings */
+  *:focus:not(:focus-visible) {
+    outline: none;
+    box-shadow: none;
+  }
+
+  /* Global keyboard focus ring — visible on keyboard nav only */
+  *:focus-visible {
+    outline: 2px solid var(--theme-border-focus);
+    outline-offset: 2px;
+  }
+
+  /* Overlay shells take programmatic focus so Tab stays inside. Chrome treats
+     element.focus() after a click as :focus-visible, so the rule above painted a 2px
+     halo around the whole modal or setup card. Tailwind focus:outline-none only
+     matches :focus and leaves outline-offset: 2px, so it never canceled this.
+     Scoped to dialog roles because a bare [tabindex='-1'] also matched the
+     NumberInput steppers and the nickname picker's roving rows, which do need a
+     ring. A focus sink that wants none says so in its own sheet. */
+  [role='dialog']:focus,
+  [role='dialog']:focus-visible,
+  [role='alertdialog']:focus,
+  [role='alertdialog']:focus-visible {
+    outline: none;
+    outline-offset: 0;
+    box-shadow: none;
+  }
+
+  /* Keyboard focus ring for inputs and textareas (not covered by button/select/a in buttons.css) */
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--theme-border-focus);
+    outline-offset: 2px;
+  }
+
+  /* FORCE CUSTOM SCROLLBARS ON ALL ELEMENTS - Theme aware */
+  * {
+    /* Firefox */
+    scrollbar-width: thin;
+    scrollbar-color: var(--theme-scrollbar-thumb) var(--theme-scrollbar-track);
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--theme-scrollbar-track);
+    border-radius: var(--theme-border-radius);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--theme-scrollbar-thumb);
+    border-radius: var(--theme-border-radius);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--theme-scrollbar-hover);
+  }
+
+  *::-webkit-scrollbar-corner {
+    background: var(--theme-scrollbar-track);
+  }
+}
+
+/* Scrollbar layout shift prevention - outside @layer so it cannot be overridden by Tailwind base */
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}

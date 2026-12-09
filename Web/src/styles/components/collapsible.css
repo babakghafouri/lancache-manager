@@ -1,0 +1,36 @@
+@layer components {
+  /* easeOutCubic at 0.35s: regions are content-sized (often several hundred px),
+     so the snappier 0.25s expo-out curve used by small menus reads as a blink here.
+     Keep in sync with UNMOUNT_FALLBACK_MS in CollapsibleRegion.tsx. */
+  .collapsible-region {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.35s cubic-bezier(0.33, 1, 0.68, 1);
+  }
+
+  .collapsible-region.is-open {
+    grid-template-rows: 1fr;
+  }
+
+  .collapsible-region-inner {
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.3s ease,
+      transform 0.35s cubic-bezier(0.33, 1, 0.68, 1);
+  }
+
+  .collapsible-region.is-open .collapsible-region-inner {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .collapsible-region,
+    .collapsible-region-inner {
+      transition: none;
+    }
+  }
+}

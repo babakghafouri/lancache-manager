@@ -1,0 +1,328 @@
+version: '3.8'
+
+services:
+  lancache-manager:
+    image: ghcr.io/regix1/lancache-manager:latest
+    container_name: lancache-manager
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+
+    # Host-run nginx only: uncomment to let the manager find the host nginx master.
+    # Keep PUID/PGID at normal non-root values. Docker grants CAP_KILL by default,
+    # and the entrypoint preserves it so the manager can signal the host nginx master.
+    # If cap_drop trims the defaults, uncomment cap_add below to restore only KILL.
+    # Host log growth remains the host logrotate's responsibility.
+    # Containerized nginx uses the Docker socket below, even with bare-metal logs.
+    # pid: host
+    # cap_add:
+    #   - KILL
+
+    volumes:
+      # Required: Data directory for database, PostgreSQL, API key, themes, and cached images
+      # PostgreSQL data is stored at /data/postgresql by default
+      - ./data:/data
+
+      # Required: LANCache log directory
+      # Add :ro for read-only (recommended for monitoring-only setups)
+      # Bare-metal (zeropingheroes/lancache-bare-metal): use /srv/lancache/logs/http here
+      # and /srv/lancache/data for the cache mount below
+      - /mnt/lancache/logs:/logs:ro
+
+      # Required: LANCache cache directory
+      # Add :ro for read-only monitoring
+      # Remove :ro to enable cache clearing, corruption removal, and game removal
+      - /mnt/lancache/cache:/cache:ro
+
+      # Optional: Docker socket for containerized nginx log rotation and Steam Prefill
+      # Required for: signaling containerized nginx to reopen logs, spawning prefill containers
+      # Host-run nginx uses pid: host; CAP_KILL is available by default
+      # Containerized nginx uses this socket even with bare-metal per-service logs
+      - /var/run/docker.sock:/var/run/docker.sock
+
+    environment:
+      #=========================================================================
+      # POSTGRESQL MODE
+      #=========================================================================
+      # "embedded" (default): PostgreSQL 17 runs inside this container over a
+      #   Unix socket. Best for single-container deployments and beginners.
+      # "external": Connect to a PostgreSQL you run yourself (sidecar container,
+      #   remote host, or managed service). See the external-mode example at
+      #   the bottom of this file.
+      # - POSTGRES_MODE=embedded
+
+      #=========================================================================
+      # POSTGRESQL CREDENTIALS
+      #=========================================================================
+
+      # PostgreSQL username (default: lancache)
+      - POSTGRES_USER=${POSTGRES_USER:-lancache}
+
+      # PostgreSQL password - if not set, the app shows a first-run setup page
+      # to collect credentials. Once set via the UI, they persist in /data.
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-}
+
+      # External-mode only - the address of your PostgreSQL server.
+      # Ignored when POSTGRES_MODE=embedded (the default).
+      # - POSTGRES_HOST=
+      # - POSTGRES_PORT=5432
+      # - POSTGRES_DB=lancache
+
+      #=========================================================================
+      # REQUIRED - You must configure these for your environment
+      #=========================================================================
+
+      # User ID the application runs as (match your filesystem permissions)
+      # Common values: 33 (www-data on Debian/Ubuntu), 1000 (default user)
+      # For Unraid, use 99
+      - PUID=33
+
+      # Group ID the application runs as
+      # For Unraid, use 100
+      - PGID=33
+
+      # Timezone for log timestamps and display
+      # See: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones
+      - TZ=America/Chicago
+
+      # Path to LANCache access log file (inside the container)
+      - LanCache__LogPath=/logs/access.log
+
+      # Path to LANCache cache directory (inside the container)
+      - LanCache__CachePath=/cache
+
+      # Path to lancache .env file (for reading CACHE_DISK_SIZE when Docker socket unavailable)
+      # If not set, auto-searches: /srv/lancache/.env, /opt/lancache/.env, /lancache/.env
+      # - LanCache__EnvFilePath=/lancache/.env
+
+      #=========================================================================
+      # OPTIONAL - Defaults work for most users (auto-detected or sensible defaults)
+      #=========================================================================
+
+      # Internal port binding (do not change unless you know what you're doing)
+      - ASPNETCORE_URLS=http://+:80
+
+      #---------------------------------------------------------------------------
+      # Security Settings
+      #---------------------------------------------------------------------------
+
+      # Choose authentication during first setup.
+      # The primary administrator can change it under Users > Access and Security,
+      # unless Security__SignInMode below is set: then the environment fixes the mode.
+
+      # Fix the sign-in mode from the environment. Not case-sensitive.
+      # Values: Password, ApiKeyPassword, ApiKeyOidc (alias ApiKeyAndSso), Oidc (alias Sso), Unauthenticated
+      # Read once at start; a change needs a restart.
+      # - Security__SignInMode=Oidc
+
+      # One single sign-on provider. Oidc, GitHub, Microsoft and Apple use the same fields.
+      # The ClientSecretFile text, trimmed, is the secret and wins over ClientSecret.
+      # - Security__Google__ClientId=
+      # - Security__Google__ClientSecretFile=/run/secrets/google_client_secret
+      # - Security__Google__OwnerSubject=
+      # - Security__Google__AllowedSubjects=
+
+      # Default guest session duration in hours (configurable in UI after first run)
+      # - Security__GuestSessionDurationHours=6
+
+      # Require API key for Prometheus /metrics endpoint
+      # true = Prometheus must use Bearer token authentication
+      # false = /metrics endpoint is publicly accessible
+      # - Security__RequireAuthForMetrics=false
+
+      # Comma-separated list of allowed CORS origins (empty = allow all)
+      # Example: http://localhost:3000,https://mysite.com
+      # - Security__AllowedOrigins=
+
+      #---------------------------------------------------------------------------
+      # API Options
+      #---------------------------------------------------------------------------
+
+      # Max number of clients returned in a single stats request
+      # - ApiOptions__MaxClientsPerRequest=1000
+
+      # Default limit for clients when no limit is provided
+      # - ApiOptions__DefaultClientsLimit=100
+
+      #---------------------------------------------------------------------------
+      # Nginx Log Rotation (container first, then bare-metal host fallback)
+      #---------------------------------------------------------------------------
+
+      # Automatically signal nginx to reopen logs after manipulation
+      # Containerized nginx requires docker.sock, including with bare-metal log layouts.
+      # Only host-run nginx requires pid: host. CAP_KILL is available by default and
+      # retained when the entrypoint switches to the configured non-root PUID.
+      # Configure host logrotate with a postrotate "nginx -s reopen" for log growth.
+      # - NginxLogRotation__Enabled=true
+
+      # Name of the LANCache container (auto for auto-detection)
+      # Auto-detection finds containers with "lancache" in the name
+      # - NginxLogRotation__ContainerName=auto
+
+      # How often to check for log rotation needs (in hours)
+      # - NginxLogRotation__ScheduleHours=24
+
+      #---------------------------------------------------------------------------
+      # Optimization Settings
+      #---------------------------------------------------------------------------
+
+      #---------------------------------------------------------------------------
+      # Steam Prefill (auto-detects host paths from container mounts)
+      # Pre-download games to your cache before LAN parties
+      # Powered by: https://github.com/regix1/steam-prefill-daemon
+      # (Fork of https://github.com/tpill90/steam-lancache-prefill)
+      #---------------------------------------------------------------------------
+
+      # Docker image for Steam prefill containers
+      # - Prefill__SteamDockerImage=ghcr.io/regix1/steam-prefill-daemon:latest
+
+      # Docker image for Battle.net prefill containers
+      # - Prefill__BattlenetDockerImage=ghcr.io/regix1/battlenet-prefill-daemon:latest
+
+      # Docker image for Xbox prefill containers
+      # - Prefill__XboxDockerImage=ghcr.io/regix1/xbox-prefill-daemon:latest
+
+      # Docker image for Epic prefill containers
+      # - Prefill__EpicDockerImage=ghcr.io/regix1/epic-prefill-daemon:latest
+
+      # Docker image for Riot prefill containers
+      # - Prefill__RiotDockerImage=ghcr.io/regix1/riot-prefill-daemon:latest
+
+      # Session timeout in minutes (inactive sessions get cleaned up)
+      # - Prefill__SessionTimeoutMinutes=120
+
+      # Advanced: no-progress time before a non-persistent session counts as
+      # stalled. Scheduled Prefill uses its own 30-minute cutoff.
+      # - Prefill__StallTimeoutSeconds=180
+
+      # Base path for daemon session data (commands/responses)
+      # Must be inside /data for Docker sibling container access
+      # - Prefill__DaemonBasePath=/data/prefill
+
+      # Host path that maps to /data in this container (auto for auto-detection)
+      # Auto-detected from container mounts. Only set if auto-detection fails.
+      # Example: If docker-compose.yml is at /srv/lancache/docker-compose.yml
+      # and you have ./data:/data, set this to /srv/lancache/data
+      # - Prefill__HostDataPath=auto
+
+      # Use TCP mode for prefill daemon communication
+      # Options: true, false, or auto (auto = true on Windows, false on Linux)
+      # - Prefill__UseTcp=auto
+
+      # TCP port inside the prefill container (default: 45555)
+      # - Prefill__TcpPort=45555
+
+      # TCP port exposed on the host for prefill containers (default: random free port when unset)
+      # - Prefill__HostTcpPort=
+
+      # TCP host used by the prefill daemon
+      # - Prefill__TcpHost=127.0.0.1
+
+
+      # Network configuration for prefill containers (AUTO-DETECTED)
+      # The app auto-detects your lancache-dns setup:
+      #   - If lancache-dns uses host networking → prefill uses host networking
+      #   - If lancache-dns uses bridge → prefill uses its IP for DNS
+      # Only set these if auto-detection fails or you have a custom setup.
+
+      # RECOMMENDED: cache server IP for reliable prefill.
+      # Set Prefill__LancacheIp to the IP of your lancache HTTP server (port 80).
+      # Prefill then talks to the cache by IP and stops depending on DNS entirely.
+      # Strongly recommended for Battle.net (Blizzard CDN domains are often missing
+      # from lancache DNS, which can make prefill hang) and any non-standard DNS setup.
+      # If unset, the app best-effort auto-detects a running lancache server, but
+      # auto-detection can fail - setting this explicitly is the only fully reliable path.
+      # - Prefill__LancacheIp=192.168.1.10
+
+      # Network mode for prefill containers
+      # Options: "host", "bridge", a custom Docker network name, or "auto"
+      # - Prefill__NetworkMode=auto
+
+      # Explicit lancache-dns IP (auto for auto-detection)
+      # Find with: docker inspect lancache-dns | grep IPAddress
+      # - Prefill__LancacheDnsIp=auto
+
+      #=========================================================================
+      # ADVANCED - Multiple Datasources (Optional)
+      # Configure multiple LANCache instances or outsourced services
+      # When DataSources are configured, LogPath/CachePath above are ignored
+      #=========================================================================
+
+      # Example: Main LANCache + outsourced Steam on separate drive
+      #
+      # - LanCache__DataSources__0__Name=Default
+      # - LanCache__DataSources__0__CachePath=/cache
+      # - LanCache__DataSources__0__LogPath=/logs
+      # - LanCache__DataSources__0__Enabled=true
+      #
+      # - LanCache__DataSources__1__Name=Steam
+      # - LanCache__DataSources__1__CachePath=/steam-cache
+      # - LanCache__DataSources__1__LogPath=/steam-logs
+      # - LanCache__DataSources__1__Enabled=true
+      #
+      # Cache-key scheme per datasource: auto (default), monolithic, bare_metal.
+      # Only needed when custom log filenames defeat auto-detection.
+      # - LanCache__DataSources__1__SchemeOverride=bare_metal
+      #
+      # With additional volume mounts:
+      # - /mnt/steam-drive/cache:/steam-cache:ro
+      # - /mnt/steam-drive/logs:/steam-logs:ro
+
+      # Auto-detect datasources by scanning for matching subdirectories,
+      # up to three levels below the configured path (fixed internal limit)
+      # Scans /cache and /logs for folders that exist in both locations
+      # Example: /cache/steam + /logs/steam → creates "Steam" datasource
+      # - LanCache__AutoDiscoverDatasources=true
+
+      #=========================================================================
+      # DEBUGGING - Enable verbose logging for troubleshooting
+      #=========================================================================
+
+      # Enable debug logging for platform-specific operations (path resolution,
+      # file system detection, Docker communication, etc.)
+      # Useful for diagnosing issues with volume mounts, permissions, or Docker socket
+      # - Logging__LogLevel__LancacheManager.Infrastructure.Platform=Debug
+
+# Fallback: If /data is not writable, PostgreSQL uses /var/lib/postgresql/data.
+# Uncomment below to persist that fallback location with a named Docker volume.
+# volumes:
+#   postgres_data:
+# Then add to service volumes: - postgres_data:/var/lib/postgresql/data
+
+# =============================================================================
+# OPTIONAL: External PostgreSQL (sidecar) example
+# =============================================================================
+# Run PostgreSQL as a separate service instead of inside the lancache-manager
+# container. This is the classic Compose pattern - cleaner separation, easier
+# upgrades, and lets you point at a managed Postgres (RDS, Azure DB, etc.).
+#
+# Replace the lancache-manager environment block above with these env vars,
+# and add the lancache-db service shown below.
+#
+# services:
+#   lancache-manager:
+#     # ... volumes / ports / PUID / PGID stay the same ...
+#     environment:
+#       - POSTGRES_MODE=external
+#       - POSTGRES_HOST=lancache-db
+#       - POSTGRES_PORT=5432
+#       - POSTGRES_DB=lancache
+#       - POSTGRES_USER=lancache
+#       - POSTGRES_PASSWORD=change-this-password
+#       # ... other LanCache__/Security__/Prefill__ env vars stay the same ...
+#     depends_on:
+#       - lancache-db
+#
+#   lancache-db:
+#     image: postgres:17-alpine
+#     container_name: lancache-db
+#     restart: unless-stopped
+#     environment:
+#       - POSTGRES_USER=lancache
+#       - POSTGRES_PASSWORD=change-this-password
+#       - POSTGRES_DB=lancache
+#     volumes:
+#       - postgres_data:/var/lib/postgresql/data
+#
+# volumes:
+#   postgres_data:

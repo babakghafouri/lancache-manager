@@ -1,0 +1,187 @@
+@layer components {
+  /* ==============================================
+   * RESPONSIVE - Portrait mode, Aspect ratios, Reduced motion, Border radius
+   * ============================================== */
+
+  /* ===== BORDER RADIUS OVERRIDES - Theme Aware ===== */
+  /* Override common Tailwind rounded classes with theme variables */
+  .rounded,
+  .rounded-md {
+    border-radius: var(--theme-border-radius) !important;
+  }
+
+  .rounded-lg {
+    border-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  /* The container step, same as `rounded-lg`. These used to resolve one step rounder, which is
+     why an icon tile or an inner well came out visibly rounder than the card holding it. Every
+     card-like surface in the app now shares one corner. */
+  .rounded-xl {
+    border-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  .rounded-2xl {
+    border-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  /* Corner-specific overrides */
+  .rounded-t-lg {
+    border-top-left-radius: var(--theme-border-radius-lg) !important;
+    border-top-right-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  .rounded-b-lg {
+    border-bottom-left-radius: var(--theme-border-radius-lg) !important;
+    border-bottom-right-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  .rounded-b-xl {
+    border-bottom-left-radius: var(--theme-border-radius-lg) !important;
+    border-bottom-right-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  .rounded-l-lg {
+    border-top-left-radius: var(--theme-border-radius-lg) !important;
+    border-bottom-left-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  .rounded-r-lg {
+    border-top-right-radius: var(--theme-border-radius-lg) !important;
+    border-bottom-right-radius: var(--theme-border-radius-lg) !important;
+  }
+
+  /* Line clamp utility */
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+
+/* ==============================================
+   PORTRAIT / TALL SCREEN OPTIMIZATIONS
+   Optimizes layout for vertical monitors and portrait displays
+   ============================================== */
+
+/* Portrait orientation - expand container width */
+@media (orientation: portrait) {
+  .container {
+    max-width: 100% !important;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+/* Tall screens (height > width) - regardless of orientation API support */
+@media (min-height: 800px) and (max-width: 1200px) {
+  .container {
+    max-width: 100% !important;
+  }
+}
+
+/* Very tall/narrow screens (typical vertical monitor) */
+@media (min-aspect-ratio: 1/2) and (max-aspect-ratio: 4/5) {
+  .container {
+    max-width: 100% !important;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+}
+
+/*
+ * RetroView Responsive Layout Fix
+ *
+ * PROBLEM: RetroView has a desktop layout with fixed pixel grid widths (e.g.,
+ * `gridTemplate = ${columnWidths.timestamp}px ${columnWidths.app + 40}px...`).
+ * These fixed widths caused "layout bleed" on mobile - the desktop layout's
+ * min-width: 1200px was forcing horizontal overflow even when the desktop
+ * content was removed from the DOM via JS conditional rendering.
+ *
+ * SOLUTION: Use JS-based conditional rendering (useIsDesktop hook at 1024px)
+ * to completely remove desktop layout from DOM on mobile, combined with CSS
+ * that aligns with the same breakpoint.
+ *
+ * IMPORTANT: The CSS media query breakpoint (1024px) MUST match the JS
+ * breakpoint in useMediaQuery.ts to prevent misalignment.
+ */
+
+/* Mobile (< 1024px): Force content to fit within viewport, prevent horizontal scroll */
+.retro-table-container {
+  overflow-x: hidden;
+}
+
+/* Desktop only (>= 1024px, matches useIsDesktop() JS breakpoint) */
+@media (min-width: 1024px) {
+  .retro-table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Allow grid to shrink to viewport while still expanding to content */
+  .retro-table-container table,
+  .retro-table-container > div > div {
+    min-width: 100%;
+    width: max-content;
+  }
+
+  /* Show horizontal scroll indicator on desktop */
+  .retro-table-container {
+    position: relative;
+  }
+
+  .retro-table-container::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 20px;
+    background: linear-gradient(to right, transparent, var(--theme-bg-secondary));
+    pointer-events: none;
+    opacity: 0.8;
+  }
+}
+
+/* When scrolled, hide the scroll indicator */
+.retro-table-container:not([data-scroll-start='true'])::after {
+  opacity: 0;
+}
+
+/* Reduced motion support
+ *
+ * These declarations are marked !important on purpose. Two things stack against
+ * them otherwise:
+ *   1. This block sits outside the `@layer components` block above, so it is
+ *      emitted at this file's @import position, ahead of every layered rule
+ *      (layered rules are hoisted to the `@tailwind components` position at the
+ *      bottom of index.css). `.glass-card` in components/cards.css is layered and
+ *      would win on order alone.
+ *   2. features/dashboard.css and features/edit-mode.css are imported after this
+ *      file and define the same selectors at equal specificity, so they too would
+ *      win on order.
+ * Honoring the operating system's reduced-motion setting is an accessibility
+ * guarantee, so it should not be defeatable by a later stylesheet or by a
+ * transition/animation utility applied inline on the element. Raising specificity
+ * by compounding the selectors would fix today's conflicts but silently regress
+ * the moment another rule matches at the same weight, which is exactly how these
+ * overrides stopped applying.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .glass-card,
+  .glass-card:hover {
+    transition: none !important;
+  }
+
+  /* Disable edit mode animations for reduced motion */
+  .edit-mode-active .edit-mode-card,
+  .edit-mode-card.card-selected {
+    animation: none !important;
+  }
+
+  .edit-mode-card.card-selected {
+    box-shadow: 0 0 0 3px var(--theme-primary) !important;
+    border-radius: var(--theme-border-radius-lg) !important;
+  }
+}
