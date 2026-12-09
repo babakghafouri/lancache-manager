@@ -14,3 +14,16 @@ Preserve upstream history, license (AGPL-3.0), copyright notices and existing fu
 6. Add live flow telemetry, infrastructure health, benchmarks, integration tests, and deployment documentation.
 
 No destructive cache operations by default. Never include credentials, full query strings, or actual customer IP addresses in this public repository. Retain existing upstream services and isolate observability from the cache data path.
+
+## Progress checklist (2026-12-10)
+
+- [x] Bootstrap and targeted Rust telemetry CI (run 48407547689, commit 7614b95).
+- [x] Bounded line framing, record offsets, file identity and copytruncate witness helpers.
+- [ ] SHA-256 witness (727c83d): implemented; CI verification pending. Digest is not anonymization; identical replacement windows remain undetectable.
+- [ ] Full Rust/backend/frontend baseline and integration tests.
+- [ ] Operational ingestion, bounded queue, transactional PostgreSQL checkpoint, idempotency and retention.
+- [ ] Slice accounting and authenticated dashboard/API; object explorer; live flows and IPFIX/NAT.
+- [ ] DNSTAP and DNS sync dry-run, validation and rollback.
+- [ ] Security, load tests, Compose documentation and verified GHCR manifest/digest.
+
+No production deployment or release readiness is implied by targeted CI.
