@@ -309,3 +309,70 @@ mod checkpoint_boundary_tests {
         assert!(framer.pending.is_empty());
     }
 }
+
+
+/// Linux file identity, taken from the opened descriptor rather than a path lookup.
+/// Persist the identity with the checkpoint; inode reuse and copytruncate followed
+/// by regrowth can still require additional fingerprinting or a loss warning.
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileGeneration {
+    pub device: u64,
+    pub inode: u64,
+}
+
+#[cfg(unix)]
+impl FileGeneration {
+    pub fn from_metadata(metadata: &std::fs::Metadata) -> Self {
+        use std::os::unix::fs::MetadataExt;
+        Self { device: metadata.dev(), inode: metadata.ino() }
+    }
+
+    pub fn checkpoint_state(self, offset: u64, current: &std::fs::Metadata) -> CheckpointState {
+        if self != Self::from_metadata(current) {
+            CheckpointState::DifferentFile
+        } else if current.len() < offset {
+            CheckpointState::Truncated
+        } else {
+            CheckpointState::Resume
+        }
+    }
+}
+
+#[cfg(unix)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckpointState {
+    Resume,
+    DifferentFile,
+    Truncated,
+}
+
+#[cfg(all(test, unix))]
+mod file_generation_tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn rename_rotation_preserves_old_descriptor_but_changes_path_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("access.log");
+        let mut old = std::fs::File::create(&path).unwrap();
+        old.write_all(b"first\n").unwrap();
+        let generation = FileGeneration::from_metadata(&old.metadata().unwrap());
+        std::fs::rename(&path, dir.path().join("access.log.1")).unwrap();
+        let mut new = std::fs::File::create(&path).unwrap();
+        new.write_all(b"second\n").unwrap();
+        assert_eq!(generation.checkpoint_state(6, &old.metadata().unwrap()), CheckpointState::Resume);
+        assert_eq!(generation.checkpoint_state(6, &new.metadata().unwrap()), CheckpointState::DifferentFile);
+    }
+
+    #[test]
+    fn append_and_observed_copytruncate() {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(b"first\nsecond\n").unwrap();
+        let generation = FileGeneration::from_metadata(&file.metadata().unwrap());
+        assert_eq!(generation.checkpoint_state(6, &file.metadata().unwrap()), CheckpointState::Resume);
+        file.set_len(0).unwrap();
+        assert_eq!(generation.checkpoint_state(6, &file.metadata().unwrap()), CheckpointState::Truncated);
+    }
+}
