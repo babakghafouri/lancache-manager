@@ -197,17 +197,37 @@ mod summary_tests {
 pub struct LineFramer {
     pending: Vec<u8>,
     discarding: bool,
+    offset: u64,
 }
 
 impl LineFramer {
     pub fn feed(&mut self, bytes: &[u8], mut emit: impl FnMut(anyhow::Result<HttpEvent>)) {
+        self.feed_with_offsets(bytes, |_, result| emit(result))
+            .expect("telemetry stream offset overflow");
+    }
+
+    /// Start at a durable newline boundary for the same file generation.
+    pub fn at_offset(offset: u64) -> Self {
+        Self { offset, ..Self::default() }
+    }
+
+    /// Emit exclusive byte offsets only at complete record boundaries, including
+    /// rejected records. The caller must commit offsets with event persistence.
+    pub fn feed_with_offsets(
+        &mut self,
+        bytes: &[u8],
+        mut emit: impl FnMut(u64, anyhow::Result<HttpEvent>),
+    ) -> anyhow::Result<()> {
         const MAX: usize = 64 * 1024;
+        self.offset.checked_add(u64::try_from(bytes.len())?)
+            .ok_or_else(|| anyhow::anyhow!("telemetry stream offset overflow"))?;
         for &byte in bytes {
+            self.offset += 1;
             if byte == b'\n' {
                 if self.discarding {
-                    emit(Err(anyhow::anyhow!("HTTP event exceeds 64 KiB")));
+                    emit(self.offset, Err(anyhow::anyhow!("HTTP event exceeds 64 KiB")));
                 } else {
-                    emit(std::str::from_utf8(&self.pending)
+                    emit(self.offset, std::str::from_utf8(&self.pending)
                         .map_err(anyhow::Error::from)
                         .and_then(HttpEvent::parse));
                 }
@@ -222,6 +242,7 @@ impl LineFramer {
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -256,5 +277,35 @@ mod framing_tests {
             framer.feed(chunk, |r| { assert_eq!(r.unwrap().body_bytes_sent, 42); count += 1; });
         }
         assert_eq!(count, 1);
+    }
+}
+
+#[cfg(test)]
+mod checkpoint_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn offsets_include_rejected_records_but_not_partial_tail() {
+        let mut framer = LineFramer::at_offset(100);
+        let mut boundaries = Vec::new();
+        framer.feed_with_offsets(b"bad", |_, _| panic!("partial")).unwrap();
+        framer.feed_with_offsets(b"\nno\npartial", |offset, result| {
+            assert!(result.is_err());
+            boundaries.push(offset);
+        }).unwrap();
+        assert_eq!(boundaries, vec![104, 107]);
+        let mut restarted = LineFramer::at_offset(107);
+        restarted.feed_with_offsets(b"partial\n", |offset, result| {
+            assert!(result.is_err());
+            assert_eq!(offset, 115);
+        }).unwrap();
+    }
+
+    #[test]
+    fn offset_overflow_rejected_before_consuming_input() {
+        let mut framer = LineFramer::at_offset(u64::MAX - 1);
+        assert!(framer.feed_with_offsets(b"xx", |_, _| panic!("unexpected")).is_err());
+        assert_eq!(framer.offset, u64::MAX - 1);
+        assert!(framer.pending.is_empty());
     }
 }
