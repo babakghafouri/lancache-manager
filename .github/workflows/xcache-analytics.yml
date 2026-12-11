@@ -1,0 +1,31 @@
+name: XCache analytics validation
+on:
+  push:
+    paths: ['analytics/**', '.github/workflows/xcache-analytics.yml']
+  pull_request:
+    paths: ['analytics/**', '.github/workflows/xcache-analytics.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: analytics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r backend/requirements.txt -r collector/requirements.txt pytest==8.3.5
+      - run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: npm install --no-audit --no-fund && npm run build
+        working-directory: analytics/frontend
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash analytics/scripts/smoke.sh
