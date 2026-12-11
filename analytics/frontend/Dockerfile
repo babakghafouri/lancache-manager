@@ -8,6 +8,7 @@ FROM nginx:1.28-alpine
 RUN apk add --no-cache apache2-utils
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY auth.sh /docker-entrypoint.d/40-dashboard-auth.sh
-RUN chmod +x /docker-entrypoint.d/40-dashboard-auth.sh
+RUN chmod 644 /etc/nginx/conf.d/default.conf && chmod 755 /docker-entrypoint.d/40-dashboard-auth.sh
 COPY --from=build /app/dist /usr/share/nginx/html
+RUN chmod -R a+rX /usr/share/nginx/html
 EXPOSE 8080

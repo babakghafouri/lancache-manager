@@ -182,3 +182,7 @@ This optional stack lives in `analytics/` in lancache-manager. Run all setup and
 ### Live dashboard / کارت شبکه
 
 Dashboard در حالت Live نمودار HIT/MISS+ آخرین ۶۰ ثانیه را با نمونه‌های یک‌ثانیه‌ای به‌روزرسانی می‌کند؛ با خاموش کردن Live، نمودار بازه انتخابی را نشان می‌دهد. گزارش‌های تجمیعی در بازه‌های کوتاه هر ۵ ثانیه و بلند هر ۱۵ ثانیه پس از پایان درخواست قبلی تازه می‌شوند. کارت Network interface شمارنده‌های واقعی RX/TX میزبان را از `/proc/1/net/dev` (bind فقط‌خواندنی یک فایل، بدون privileged یا host network) می‌خواند؛ ۱۲۰ نمونه اخیر در حافظه backend نگهداری می‌شوند. در صورت عدم دسترسی، خطا نمایش داده می‌شود و داده ساختگی تولید نمی‌شود. در صورت نیاز `HOST_NET_DEV_FILE` را به مسیر فایل شمارنده میزبان تغییر دهید. نمودار NIC شامل تمام ترافیک اینترفیس است، نه فقط LanCache. برای ارتقا فقط backend و frontend را rebuild کنید؛ collector و داده‌ها دست‌نخورده می‌مانند.
+
+### Permission denied after a restrictive checkout
+
+If `uvicorn` reports `PermissionError: /app/backend/main.py`, the checkout may have inherited `umask 077`. The backend and collector Dockerfiles normalize read/traverse permissions for root-owned application source before switching to UID 10001; nginx assets are normalized too. CI deliberately builds from restrictive source permissions. Rebuild only backend/frontend to restore the dashboard without interrupting history replay. Do not chmod `.env`, secrets, state volumes or cache logs, and do not run the Python services as root.

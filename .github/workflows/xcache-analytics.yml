@@ -34,6 +34,11 @@ jobs:
       - run: |
           npm install --prefix "$RUNNER_TEMP/xcache-browser" --no-audit --no-fund playwright@1.51.1
           "$RUNNER_TEMP/xcache-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Reproduce restrictive production checkout (umask 077)
+        run: |
+          chmod -R go-rwx analytics/backend analytics/common analytics/collector
+          chmod go-rwx analytics/frontend/nginx.conf analytics/frontend/auth.sh
+          test "$(stat -c %a analytics/backend/main.py)" = 600
       - run: bash analytics/scripts/smoke.sh
         env:
           XCACHE_BROWSER_MODULE: ${{ runner.temp }}/xcache-browser/node_modules/playwright/index.mjs
