@@ -24,7 +24,8 @@ jobs:
       - run: npm install --no-audit --no-fund && npm run build
         working-directory: analytics/frontend
   integration:
-    runs-on: ubuntu-latest
+    # Playwright 1.51 supports Ubuntu 24.04, not the ubuntu-latest 26.04 image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4

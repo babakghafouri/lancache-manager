@@ -14,7 +14,7 @@ try {
  await page.locator('.au-tile-spark').waitFor();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  assert.equal(await page.locator('.md-table tbody tr').count(),1);
- assert.equal(await page.locator('.au-tile img').first().evaluate(img=>img.complete&&img.naturalWidth>0),true);
+ await page.waitForFunction(()=>{const img=document.querySelector('.au-tile img');return img?.complete&&img.naturalWidth>0});
  await page.evaluate(()=>document.fonts.ready);
  if(dir){await mkdir(dir,{recursive:true});await page.screenshot({path:dir+'/apps-light.png',fullPage:true})}
  await page.getByRole('searchbox').fill('not-a-service');
