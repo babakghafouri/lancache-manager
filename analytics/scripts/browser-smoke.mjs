@@ -12,8 +12,8 @@ try {
  const go=async name=>{await page.getByTitle('Open navigation').click();await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name,exact:true}).click()};
  const shot=async name=>{if(dir){await mkdir(dir,{recursive:true});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:dir+'/'+name+'.png',fullPage:true})}};
  const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
- let liveTrafficRequests=0,networkRequests=0;
- page.on('request',r=>{if(r.url().includes('/api/timeseries?period=1m'))liveTrafficRequests++;if(r.url().includes('/api/network?'))networkRequests++});
+ let liveTrafficRequests=0,networkRequests=0,resourceRequests=0;
+ page.on('request',r=>{if(r.url().includes('/api/timeseries?period=1m'))liveTrafficRequests++;if(r.url().includes('/api/network?'))networkRequests++;if(r.url().includes('/api/resources'))resourceRequests++});
  await page.goto(base);
  await page.locator('.dash-network .recharts-area').first().waitFor();
  await page.getByRole('combobox',{name:'Network interface'}).waitFor();
@@ -24,7 +24,11 @@ try {
  await page.locator('.dash-list-row').filter({hasText:'192.0.2.10'}).waitFor();
  await page.locator('.country-tile').filter({hasText:'Unknown'}).waitFor();
  await page.locator('.dash-chart .recharts-area').first().waitFor();
- assert.equal(await page.locator('.gauge-arc-svg').count(),3);
+ await page.locator('.dash-resources .resource-chart .recharts-area').first().waitFor();
+ await page.locator('.dash-resources .resource-meta').getByText('RAM used / total').waitFor();
+ for(let i=0;i<30&&resourceRequests<2;i++)await page.waitForTimeout(500);
+ assert.ok(resourceRequests>=2,'resource metrics must refresh automatically');
+ assert.equal(await page.locator('.gauge-arc-svg').count(),6);
  await shot('dashboard-light');
  await page.getByRole('button',{name:'Toggle theme'}).click();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');

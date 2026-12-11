@@ -186,3 +186,7 @@ Dashboard در حالت Live نمودار HIT/MISS+ آخرین ۶۰ ثانیه �
 ### Permission denied after a restrictive checkout
 
 If `uvicorn` reports `PermissionError: /app/backend/main.py`, the checkout may have inherited `umask 077`. The backend and collector Dockerfiles normalize read/traverse permissions for root-owned application source before switching to UID 10001; nginx assets are normalized too. CI deliberately builds from restrictive source permissions. Rebuild only backend/frontend to restore the dashboard without interrupting history replay. Do not chmod `.env`, secrets, state volumes or cache logs, and do not run the Python services as root.
+
+### System resources
+
+Dashboard includes host CPU busy percentage (idle and I/O wait excluded), logical CPU count, RAM total/available/used (`MemTotal - MemAvailable`), swap, 1/5/15 minute load averages, uptime and 120 recent samples. Four read-only host `/proc` files are mounted individually. No Docker socket, host PID namespace, root privileges or ClickHouse query is needed. Missing counters are reported as unavailable; no swap is shown as not configured. Metrics refer to the Linux host/VM running Docker, not the physical hypervisor or an individual container. History is in memory and resets when backend restarts.

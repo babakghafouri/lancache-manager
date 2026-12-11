@@ -20,3 +20,5 @@
 .geo-metrics+.country-grid{margin-bottom:.75rem}.md-shell .geo-metrics .tool-card-value{font-size:clamp(.9rem,1.3vw,1.45rem)}.md-shell .client-hero .au-tile-rate{padding-right:0}.md-shell .dash-requests .dash-list-row bdi{overflow-wrap:anywhere;min-width:0}.md-shell .tool-card-foot{overflow-wrap:anywhere}.md-shell .md-table-wrap{width:100%}
 
 .dash-network{grid-column:1/-1}.dash-network .dash-legend{align-items:center}.dash-network select{max-width:145px;background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:4px;padding:3px;font:inherit}.dash-network .dash-chart{height:166px}
+
+.resource-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;padding:.4rem 0}.resource-meta div{display:flex;flex-direction:column;gap:.2rem;min-width:0}.resource-meta div:last-child{grid-column:1/-1}.resource-meta small{font-size:.64rem;color:var(--text-muted)}.resource-meta strong{font:.72rem var(--font-mono);overflow-wrap:anywhere}.dash-resources .resource-chart{height:130px}.dash-resources .md-card-header .dash-note{margin:0}

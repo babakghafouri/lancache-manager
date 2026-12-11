@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from starlette.concurrency import run_in_threadpool
 from common.db import connect
 from backend.network import NetworkSampler
+from backend.resources import ResourceSampler
 from contextlib import asynccontextmanager
 
 LOG=logging.getLogger('analytics')
@@ -77,24 +78,27 @@ def query(sql,params=None):
         if client: client.close()
 
 network=NetworkSampler()
+resources=ResourceSampler()
 
 @asynccontextmanager
 async def lifespan(app):
-    task=asyncio.create_task(network.run())
+    tasks=[asyncio.create_task(sampler.run()) for sampler in (network,resources)]
     try:
         yield
     finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)
 
 app=FastAPI(title='LanCache Analytics',version='1.0.0',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
 
 @app.get('/api/network')
 def network_stats(interface:str=Query('',max_length=128)):
     return network.snapshot(interface)
+
+@app.get('/api/resources')
+def resource_stats():
+    return resources.snapshot()
 
 @app.get('/health')
 def health():

@@ -76,6 +76,26 @@ services:
         target: /host/net/dev
         read_only: true
         bind: {create_host_path: false}
+      - type: bind
+        source: /proc/stat
+        target: /host/resources/stat
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /proc/meminfo
+        target: /host/resources/meminfo
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /proc/loadavg
+        target: /host/resources/loadavg
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /proc/uptime
+        target: /host/resources/uptime
+        read_only: true
+        bind: {create_host_path: false}
     networks: [data, web]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
