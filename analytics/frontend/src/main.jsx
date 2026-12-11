@@ -32,7 +32,7 @@ function App(){
  return <div className="md-shell" dir="ltr"><Topbar tab={tab} onNavigate={setTab} theme={theme} toggleTheme={()=>setTheme(x=>x==='light'?'dark':'light')} onRefresh={()=>setRefresh(x=>x+1)} auto={auto} setAuto={setAuto} error={s.error}/>
  <main className="md-main md-workspace">{tab!=='live'&&<section className="md-card md-range"><div className="md-card-header"><div className="md-heading"><h1 className="card-title">{pages.find(p=>p[0]===tab)?.[1]}</h1><div className="md-tabs" role="group" aria-label="Dashboard time range">{periods.map(([v,label])=><button key={v} className={period===v?'selected':''} aria-pressed={period===v} onClick={()=>changePeriod(v)}>{label}</button>)}</div></div><span className="md-range-note">HTTP analytics · UTC storage</span></div>{period==='custom'&&<form className="filters md-card-body" onSubmit={apply}><Input label="From (local)" type="datetime-local" value={start} onChange={setStart}/><Input label="To (local)" type="datetime-local" value={end} onChange={setEnd}/><button type="submit">Apply range</button>{rangeError&&<span className="error">{rangeError}</span>}</form>}</section>}
  {tab==='overview'&&<Dashboard kpi={k} traffic={t} services={s} geo={g} users={u} onNavigate={setTab}/>}
- {tab==='apps'&&<AppsUsage period={period} setPeriod={changePeriod} params={params} refresh={refresh} state={s} kpi={k} onNavigate={setTab}/>}
+ {tab==='apps'&&<AppsUsage period={period} params={params} refresh={refresh} state={s} kpi={k} onNavigate={setTab}/>}
  {tab==='users'&&<Users params={params} refresh={refresh} services={names} kpi={k}/>}
  {tab==='geo'&&<Geography state={g}/>}
  {tab==='live'&&<Live services={names}/>}
