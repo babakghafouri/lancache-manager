@@ -70,7 +70,15 @@ services:
   backend:
     <<: *python
     build: {context: ., dockerfile: backend/Dockerfile}
+    environment:
+      <<: *db-env
+      CACHE_CAPACITY_CONFIGURED: ${CACHE_CAPACITY_PATH:+true}
     volumes:
+      - type: bind
+        source: ${CACHE_CAPACITY_PATH:-./capacity-probe}
+        target: /host/cache-capacity
+        read_only: true
+        bind: {create_host_path: false}
       - type: bind
         source: ${HOST_NET_DEV_FILE:-/proc/1/net/dev}
         target: /host/net/dev

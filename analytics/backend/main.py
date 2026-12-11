@@ -1,4 +1,5 @@
 import asyncio
+import os
 import ipaddress
 import logging
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,7 @@ from common.db import connect
 from backend.network import NetworkSampler
 from backend.resources import ResourceSampler
 from backend.storage import StorageSampler
+from backend.capacity import cache_capacity
 from contextlib import asynccontextmanager
 
 LOG=logging.getLogger('analytics')
@@ -105,6 +107,10 @@ def resource_stats():
 @app.get('/api/storage-io')
 def storage_stats(device:str=Query('',max_length=128)):
     return storage_io.snapshot(device)
+
+@app.get('/api/cache-capacity')
+def cache_capacity_stats():
+    return cache_capacity(configured=os.getenv('CACHE_CAPACITY_CONFIGURED','')=='true')
 
 @app.get('/api/storage-capacity')
 def storage_capacity():

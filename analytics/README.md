@@ -209,3 +209,7 @@ The capacity figure is for the default ClickHouse data filesystem, from
 It is not the size of the analytics tables, the cache filesystem, or the host's
 root filesystem. If the database cannot report a finite capacity, the value is
 unavailable. The endpoint does not expose host paths.
+
+### Disk capacity and dashboard customization
+
+Create an empty dedicated directory on the actual cache data filesystem (verify with `findmnt -T /mnt/lancache`), e.g. `mkdir -p /mnt/lancache/.xcache-metrics`, set `CACHE_CAPACITY_PATH=/mnt/lancache/.xcache-metrics` in `.env`, then rebuild/recreate backend and frontend only. The backend mounts only that directory read-only and uses statvfs; no cache content or host root mount is needed. The cache and ClickHouse filesystems are reported separately, including filesystem-wide usage, not directory sizes. Unconfigured cache capacity is explicitly unavailable. Dashboard Customize mode supports drag handles, keyboard-accessible move buttons, widths, hide/show, reset and browser-local persistence.

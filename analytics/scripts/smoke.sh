@@ -7,7 +7,9 @@ export CLICKHOUSE_PASSWORD=$(openssl rand -hex 24) DASHBOARD_PASSWORD=$(openssl 
 export LANCACHE_LOG_DIR="$root/logs" GEOIP_DIR="$root/geoip" LOG_GID=10001
 export DASHBOARD_BIND=127.0.0.1 DASHBOARD_PORT="${SMOKE_PORT:-18088}" BACKFILL_ROTATED=false START_AT_END=false
 export LOG_FILENAME=access.log BATCH_SIZE=100 FLUSH_SECONDS=0.2
-mkdir -p "$LANCACHE_LOG_DIR" "$GEOIP_DIR"
+export CACHE_CAPACITY_PATH="$root/cache-probe"
+mkdir -p "$LANCACHE_LOG_DIR" "$GEOIP_DIR" "$CACHE_CAPACITY_PATH"
+chmod 755 "$CACHE_CAPACITY_PATH"
 chmod 755 "$root" "$LANCACHE_LOG_DIR" "$GEOIP_DIR"
 touch "$LANCACHE_LOG_DIR/access.log"; chmod 644 "$LANCACHE_LOG_DIR/access.log"
 compose(){ docker compose --env-file /dev/null -p "$project" "$@"; }
@@ -30,6 +32,7 @@ api 'resources' | python -c 'import json,sys; x=json.load(sys.stdin); c=x["curre
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/storage-io")" = 401 ]
 api 'storage-io' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["devices"] and x["device"]; c=x["current"]; assert all(c[k]>=0 for k in ("read_bps","write_bps","read_iops","write_iops"))'
 api 'storage-io?device=xc-not-present' | python -c 'import json,sys; x=json.load(sys.stdin); assert not x["available"] and x["current"] is None and x["device"]=="xc-not-present"'
+api 'cache-capacity' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["scope"]=="cache_filesystem" and x["used_bytes"]+x["free_bytes"]+x["reserved_bytes"]==x["total_bytes"]>0 and x["device"]'
 api 'storage-capacity' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["scope"]=="clickhouse_data_filesystem" and x["used_bytes"]+x["free_bytes"]==x["total_bytes"]>0'
 api 'users?period=15m&group=subnet' | python -c 'import json,sys; assert json.load(sys.stdin)["items"][0]["user_key"]=="192.0.2.0/24"'
 api 'services?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["service"]=="Steam"'

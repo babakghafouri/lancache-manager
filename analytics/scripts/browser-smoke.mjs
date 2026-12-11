@@ -26,6 +26,7 @@ try {
   available:true,scope:'clickhouse_data_filesystem',total_bytes:1000000000,free_bytes:750000000,
   used_bytes:250000000,used_pct:25,
  }}));
+ await page.route(/\/api\/cache-capacity(?:\?|$)/,route=>route.fulfill({json:{available:true,scope:'cache_filesystem',total_bytes:1000000000000,free_bytes:200000000000,used_bytes:800000000000,reserved_bytes:0,used_pct:80,device:'8:16'}}));
  await page.goto(base);
  await page.locator('.dash-network .recharts-area').first().waitFor();
  const diskSelector=page.getByRole('combobox',{name:'Storage device'});
@@ -51,6 +52,28 @@ try {
  for(let i=0;i<30&&resourceRequests<2;i++)await page.waitForTimeout(500);
  assert.ok(resourceRequests>=2,'resource metrics must refresh automatically');
  assert.equal(await page.locator('.gauge-arc-svg').count(),6);
+ await page.getByRole('meter',{name:'LanCache cache filesystem used'}).waitFor();
+ assert.equal(await page.getByRole('meter',{name:'LanCache cache filesystem used'}).getAttribute('aria-valuenow'),'80');
+ const cards=()=>page.locator('.layout-item').evaluateAll(nodes=>nodes.map(n=>n.dataset.card));
+ assert.deepEqual((await cards()).slice(0,5),['network','traffic','delivery','storage','capacity']);
+ await page.getByRole('button',{name:'Customize dashboard'}).click();
+ await page.getByRole('button',{name:'Drag Disk capacity'}).dragTo(page.locator('[data-card="network"]'));
+ assert.equal((await cards())[0],'capacity');
+ await page.getByRole('combobox',{name:'Width Disk capacity'}).selectOption('6');
+ await page.getByRole('button',{name:'Hide Cache flow'}).click();
+ assert.ok(!(await cards()).includes('flow'));
+ await page.getByRole('button',{name:'Done',exact:true}).click();
+ await page.reload();
+ await page.locator('[data-card="capacity"]').waitFor();
+ assert.equal((await cards())[0],'capacity');
+ assert.equal(await page.locator('[data-card="capacity"]').getAttribute('data-span'),'6');
+ assert.ok(!(await cards()).includes('flow'));
+ await page.getByRole('button',{name:'Customize dashboard'}).click();
+ await page.getByRole('button',{name:'Show Cache flow'}).click();
+ assert.ok((await cards()).includes('flow'));
+ await page.getByRole('button',{name:'Reset layout'}).click();
+ await page.getByRole('button',{name:'Done',exact:true}).click();
+ assert.equal((await cards())[0],'network');
  await shot('dashboard-light');
  await page.getByRole('button',{name:'Toggle theme'}).click();
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
