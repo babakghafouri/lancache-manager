@@ -1,0 +1,177 @@
+import asyncio
+import ipaddress
+import logging
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+from common.db import connect
+
+LOG=logging.getLogger('analytics')
+UTC=timezone.utc
+BASE='analytics.traffic FINAL'
+UP="cache_status IN ('MISS','BYPASS','EXPIRED')"
+HIT="cache_status = 'HIT'"
+METRICS=f'''sum(bytes) AS total_bytes, sumIf(bytes,{HIT}) AS hit_bytes,
+ sumIf(bytes,{UP}) AS miss_bytes, sumIf(bytes,NOT ({HIT}) AND NOT ({UP})) AS other_bytes,
+ count() AS requests, countIf({HIT}) AS hit_requests, countIf({UP}) AS miss_requests,
+ if(requests=0,0,100.0*hit_requests/requests) AS request_hit_ratio,
+ if(total_bytes=0,0,100.0*hit_bytes/total_bytes) AS byte_hit_ratio'''
+RANGES={'15m':900,'1h':3600,'24h':86400,'7d':604800,'30d':2592000}
+STATUSES={'HIT','MISS','BYPASS','EXPIRED','STALE','UPDATING','REVALIDATED','UNKNOWN'}
+
+def window(period='24h',start=None,end=None):
+    now=datetime.now(UTC)
+    if period=='custom':
+        if start is None or end is None or start.tzinfo is None or end.tzinfo is None:
+            raise HTTPException(422,'Custom range requires start/end with timezone')
+        start,end=start.astimezone(UTC),end.astimezone(UTC)
+    elif period in RANGES:
+        end=now; start=end-timedelta(seconds=RANGES[period])
+    else: raise HTTPException(422,'Invalid period')
+    seconds=(end-start).total_seconds()
+    if not 0<seconds<=90*86400 or end>now+timedelta(minutes=5): raise HTTPException(422,'Range must be positive, <=90 days and not in future')
+    return start,end,seconds
+
+def fmt(d): return d.strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]
+
+def conditions(period,start,end,ip='',service='',status='',search=''):
+    a,b,seconds=window(period,start,end)
+    p={'start':fmt(a),'end':fmt(b)}
+    w=["ts >= toDateTime64({start:String},3,'UTC')", "ts < toDateTime64({end:String},3,'UTC')"]
+    if ip:
+        try:
+            if '/' in ip:
+                network=ipaddress.ip_network(ip,strict=False)
+                if network.prefixlen not in ((24,32) if network.version==4 else (64,128)): raise ValueError()
+                if network.prefixlen==network.max_prefixlen: p['ip']=str(network.network_address); w.append('client_ip={ip:String}')
+                else: p['ip']=str(network); w.append('subnet={ip:String}')
+            else: p['ip']=str(ipaddress.ip_address(ip)); w.append('client_ip={ip:String}')
+        except ValueError: raise HTTPException(422,'Invalid IP or subnet')
+    if service: p['service']=service[:128]; w.append('service={service:String}')
+    if status:
+        if status not in STATUSES: raise HTTPException(422,'Invalid cache status')
+        p['status']=status; w.append('cache_status={status:String}')
+    if search:
+        p['search']=search[:200]
+        w.append('('+' OR '.join(f'positionCaseInsensitiveUTF8({col},{{search:String}})>0' for col in ('client_ip','subnet','host','service','cache_id','country','region','city','isp'))+' OR position(toString(asn),{search:String})>0)')
+    return ' AND '.join(w),p,a,b,seconds
+
+def bucket(seconds,peak=False):
+    target=seconds/(3600 if peak else 500)
+    return next((x for x in (1,5,10,15,30,60,120,300,600,900,1800,3600,7200,14400,86400) if x>=target),86400)
+
+def query(sql,params=None):
+    client=None
+    try:
+        client=connect()
+        result=client.query(sql,parameters=params or {},settings={'readonly':1,'max_execution_time':20,'max_threads':4,'max_result_rows':20000,'max_memory_usage':1500000000})
+        return [dict(zip(result.column_names,(v.replace(tzinfo=UTC) if isinstance(v,datetime) and v.tzinfo is None else v for v in row))) for row in result.result_rows]
+    except Exception as exc:
+        LOG.warning('Query failed: %s',type(exc).__name__)
+        raise HTTPException(503,'Analytics database unavailable or query limit exceeded') from None
+    finally:
+        if client: client.close()
+
+app=FastAPI(title='LanCache Analytics',version='1.0.0',docs_url=None,redoc_url=None,openapi_url=None)
+
+@app.get('/health')
+def health():
+    query('SELECT 1'); return {'status':'ok'}
+
+@app.get('/api/kpi')
+def kpi(period:str='24h',start:datetime|None=None,end:datetime|None=None):
+    w,p,a,b,s=conditions(period,start,end); step=bucket(s,True)
+    p['step']=step
+    r=query(f'SELECT {METRICS}, uniqExact(client_ip) AS unique_ips FROM {BASE} WHERE {w}',p)[0]
+    peak=query(f'''SELECT max(rate) AS peak_bps FROM (SELECT intDiv(toUnixTimestamp(ts),{{step:UInt32}}) AS t,
+        sum(bytes)*8.0/{{step:UInt32}} AS rate FROM {BASE} WHERE {w} GROUP BY t)''',p)[0]
+    return {**r,**peak,'peak_bucket_seconds':step,'start':a,'end':b}
+
+@app.get('/api/timeseries')
+def timeseries(period:str='24h',start:datetime|None=None,end:datetime|None=None):
+    w,p,a,b,s=conditions(period,start,end); step=bucket(s); p['step']=step
+    rows=query(f'''SELECT intDiv(toUnixTimestamp(ts),{{step:UInt32}})*{{step:UInt32}} AS epoch,
+        sumIf(bytes,{HIT}) AS hit_bytes,sumIf(bytes,{UP}) AS miss_bytes,
+        sumIf(bytes,NOT ({HIT}) AND NOT ({UP})) AS other_bytes FROM {BASE} WHERE {w} GROUP BY epoch ORDER BY epoch''',p)
+    by={r['epoch']:r for r in rows}; first=int(a.timestamp())//step*step; last=int((b.timestamp()-0.001)//step)*step
+    points=[]
+    for t in range(first,last+1,step):
+        r=by.get(t,{}); points.append({'ts':datetime.fromtimestamp(t,UTC),**{k:r.get(k,0)*8.0/step for k in ('hit_bytes','miss_bytes','other_bytes')}})
+    # Explicit names for rates, not byte totals.
+    return {'bucket_seconds':step,'points':[{'ts':r['ts'],'hit_bps':r['hit_bytes'],'miss_bps':r['miss_bytes'],'other_bps':r['other_bytes']} for r in points]}
+
+@app.get('/api/services')
+def services(period:str='24h',start:datetime|None=None,end:datetime|None=None):
+    w,p,*_=conditions(period,start,end)
+    return query(f'SELECT service,{METRICS} FROM {BASE} WHERE {w} GROUP BY service ORDER BY total_bytes DESC LIMIT 200',p)
+
+@app.get('/api/geography')
+def geography(period:str='24h',start:datetime|None=None,end:datetime|None=None):
+    w,p,*_=conditions(period,start,end)
+    return query(f'''SELECT country,region,city,asn,isp,{METRICS},uniqExact(client_ip) AS unique_ips
+      FROM {BASE} WHERE {w} GROUP BY country,region,city,asn,isp ORDER BY total_bytes DESC LIMIT 100''',p)
+
+@app.get('/api/users')
+def users(period:str='24h',start:datetime|None=None,end:datetime|None=None,group:str='ip',search:str='',ip:str='',service:str='',status:str='',limit:int=Query(50,ge=1,le=200),offset:int=Query(0,ge=0,le=100000)):
+    if group not in ('ip','subnet'): raise HTTPException(422,'Invalid grouping')
+    w,p,*_=conditions(period,start,end,ip,service,status,search); p.update(limit=limit+1,offset=offset)
+    key='client_ip' if group=='ip' else 'subnet'
+    rows=query(f'''SELECT {key} AS user_key,{METRICS},uniqExact(client_ip) AS unique_ips,
+        topK(3)(host) AS hosts,topK(3)(service) AS services,topK(3)(cache_id) AS cache_ids,
+        topK(3)(concat(country,' / ',region,' / ',city)) AS locations,
+        topK(3)(concat(isp,' / AS',toString(asn))) AS providers,max(ts) AS last_seen
+        FROM {BASE} WHERE {w} GROUP BY user_key ORDER BY total_bytes DESC,user_key LIMIT {{limit:UInt32}} OFFSET {{offset:UInt32}}''',p)
+    return {'items':rows[:limit],'has_more':len(rows)>limit}
+
+EVENTS='ts,event_id,client_ip,subnet,method,path,http_status,bytes,cache_status,host,service,cache_id,country,region,city,asn,isp,request_time,ingest_seq'
+
+@app.get('/api/users/detail')
+def detail(ip:str,period:str='24h',start:datetime|None=None,end:datetime|None=None,limit:int=Query(100,ge=1,le=500),offset:int=Query(0,ge=0,le=100000)):
+    w,p,*_=conditions(period,start,end,ip); p.update(limit=limit+1,offset=offset)
+    rows=query(f'SELECT {EVENTS} FROM {BASE} WHERE {w} ORDER BY ts DESC,event_id DESC LIMIT {{limit:UInt32}} OFFSET {{offset:UInt32}}',p)
+    return {'items':rows[:limit],'has_more':len(rows)>limit}
+
+@app.get('/api/users/sessions')
+def sessions(ip:str,period:str='24h',start:datetime|None=None,end:datetime|None=None):
+    w,p,*_=conditions(period,start,end,ip)
+    return query(f'''WITH ordered AS (SELECT client_ip,ts,event_id,bytes,cache_status,
+      lagInFrame(ts,1,ts) OVER (PARTITION BY client_ip ORDER BY ts,event_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS prev
+      FROM {BASE} WHERE {w}), marked AS (SELECT *,sum(if(dateDiff('second',prev,ts)>1800,1,0)) OVER
+      (PARTITION BY client_ip ORDER BY ts,event_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS session_id FROM ordered)
+      SELECT client_ip,session_id,min(ts) AS started,max(ts) AS ended,{METRICS} FROM marked
+      GROUP BY client_ip,session_id ORDER BY ended DESC LIMIT 200''',p)
+
+@app.websocket('/api/live')
+async def live(ws:WebSocket):
+    origin=ws.headers.get('origin',''); host=ws.headers.get('host','')
+    if not origin or urlsplit(origin).scheme not in ('http','https') or urlsplit(origin).netloc.lower()!=host.lower():
+        await ws.close(code=1008); return
+    ip=ws.query_params.get('ip',''); service=ws.query_params.get('service',''); status=ws.query_params.get('status','')
+    try:
+        # Reuse validated filter construction, without its event-time range for live ingestion.
+        _,p,*_=conditions('15m',None,None,ip,service,status)
+        p.pop('start'); p.pop('end')
+        # Advance across all events, even when no events match the subscriber filter.
+    except HTTPException:
+        await ws.close(code=1008); return
+    await ws.accept()
+    from fastapi.encoders import jsonable_encoder
+    try:
+        cursor=(await run_in_threadpool(query,'SELECT max(ingest_seq) AS seq FROM analytics.traffic'))[0]['seq'] or 0
+        await ws.send_json({'type':'ready'})
+        while True:
+            rows=await run_in_threadpool(query,f'SELECT {EVENTS} FROM analytics.traffic WHERE ingest_seq>{{cursor:UInt64}} ORDER BY ingest_seq LIMIT 1 BY ingest_seq LIMIT 500',{'cursor':cursor})
+            if rows:
+                cursor=rows[-1]['ingest_seq']
+                matched=[r for r in rows if (not ip or p['ip'] in (r['client_ip'],r['subnet'])) and (not service or r['service']==p['service']) and (not status or r['cache_status']==p['status'])]
+                if matched: await ws.send_json(jsonable_encoder({'type':'events','items':matched}))
+            try:
+                message=await asyncio.wait_for(ws.receive(),timeout=.05 if len(rows)==500 else 1)
+                if message['type']=='websocket.disconnect': break
+            except asyncio.TimeoutError: pass
+    except (WebSocketDisconnect,RuntimeError): pass
+    except Exception:
+        try: await ws.close(code=1011)
+        except RuntimeError: pass
