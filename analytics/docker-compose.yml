@@ -70,6 +70,12 @@ services:
   backend:
     <<: *python
     build: {context: ., dockerfile: backend/Dockerfile}
+    volumes:
+      - type: bind
+        source: ${HOST_NET_DEV_FILE:-/proc/1/net/dev}
+        target: /host/net/dev
+        read_only: true
+        bind: {create_host_path: false}
     networks: [data, web]
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]

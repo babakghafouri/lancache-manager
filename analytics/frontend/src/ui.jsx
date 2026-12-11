@@ -1,13 +1,13 @@
 import React,{useEffect,useState} from 'react';
 import {get} from './api';
 import {num} from './format';
-export function useData(path,params,refresh=0,enabled=true){
+export function useData(path,params,refresh=0,enabled=true,pollMs=0){
  const [state,set]=useState({data:null,error:'',loading:true});
  const key=JSON.stringify(params);
- useEffect(()=>{if(!enabled)return;const c=new AbortController();let active=true;
- set(s=>({...s,loading:true,error:''}));
- get(path,JSON.parse(key),c.signal).then(data=>{if(active)set({data,error:'',loading:false});}).catch(e=>{if(active&&e.name!=='AbortError')set(s=>({...s,error:e.message,loading:false}));});
- return()=>{active=false;c.abort();};},[path,key,refresh,enabled]);
+ useEffect(()=>{if(!enabled)return;const c=new AbortController();let active=true,timer;
+ const load=async()=>{try{const data=await get(path,JSON.parse(key),c.signal);if(active)set({data,error:'',loading:false});}catch(e){if(active&&e.name!=='AbortError')set(s=>({...s,error:e.message,loading:false}));}finally{if(active&&pollMs>0)timer=setTimeout(load,pollMs);}};
+ set(s=>({...s,loading:!s.data,error:''}));load();
+ return()=>{active=false;clearTimeout(timer);c.abort();};},[path,key,refresh,enabled,pollMs]);
  return state;
 }
 export function Panel({title,sub,children,extra}){return <section className="panel md-card"><header className="panel-head md-card-header"><div><h2 className="card-title">{title}</h2>{sub&&<p>{sub}</p>}</div>{extra}</header><div className="md-card-body">{children}</div></section>;}

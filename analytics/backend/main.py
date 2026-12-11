@@ -7,6 +7,8 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 from common.db import connect
+from backend.network import NetworkSampler
+from contextlib import asynccontextmanager
 
 LOG=logging.getLogger('analytics')
 UTC=timezone.utc
@@ -18,7 +20,7 @@ METRICS=f'''sum(bytes) AS total_bytes, sumIf(bytes,{HIT}) AS hit_bytes,
  count() AS requests, countIf({HIT}) AS hit_requests, countIf({UP}) AS miss_requests,
  if(requests=0,0,100.0*hit_requests/requests) AS request_hit_ratio,
  if(total_bytes=0,0,100.0*hit_bytes/total_bytes) AS byte_hit_ratio'''
-RANGES={'15m':900,'1h':3600,'24h':86400,'7d':604800,'30d':2592000}
+RANGES={'1m':60,'15m':900,'1h':3600,'24h':86400,'7d':604800,'30d':2592000}
 STATUSES={'HIT','MISS','BYPASS','EXPIRED','STALE','UPDATING','REVALIDATED','UNKNOWN'}
 
 def window(period='24h',start=None,end=None):
@@ -74,7 +76,25 @@ def query(sql,params=None):
     finally:
         if client: client.close()
 
-app=FastAPI(title='LanCache Analytics',version='1.0.0',docs_url=None,redoc_url=None,openapi_url=None)
+network=NetworkSampler()
+
+@asynccontextmanager
+async def lifespan(app):
+    task=asyncio.create_task(network.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+app=FastAPI(title='LanCache Analytics',version='1.0.0',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+
+@app.get('/api/network')
+def network_stats(interface:str=Query('',max_length=128)):
+    return network.snapshot(interface)
 
 @app.get('/health')
 def health():
