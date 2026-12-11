@@ -20,7 +20,9 @@ No destructive cache operations by default. Never include credentials, full quer
 - [x] Bootstrap and targeted Rust telemetry CI (run 48407547689, commit 7614b95).
 - [x] Bounded line framing, record offsets, file identity and copytruncate witness helpers.
 - [ ] SHA-256 witness (727c83d): implemented; CI verification pending. Digest is not anonymization; identical replacement windows remain undetectable.
-- [ ] Full Rust/backend/frontend baseline and integration tests.
+- [x] Rust all-target baseline with isolated PostgreSQL and frontend lint/test/build (run 48719659138, commit 33e3b0f).
+- [ ] Backend baseline: NU1903 blocked restore; patched Microsoft.Bcl.Cryptography 10.0.16 pinned in da8619b; CI verification pending. Audit runtime/container versions before release.
+- [ ] Full integrated baseline and integration tests.
 - [ ] Operational ingestion, bounded queue, transactional PostgreSQL checkpoint, idempotency and retention.
 - [ ] Slice accounting and authenticated dashboard/API; object explorer; live flows and IPFIX/NAT.
 - [ ] DNSTAP and DNS sync dry-run, validation and rollback.
