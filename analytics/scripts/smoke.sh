@@ -25,10 +25,34 @@ curl -fsS -u "$DASHBOARD_USER:$DASHBOARD_PASSWORD" "$base/" | grep -q 'id="root"
 api 'kpi?period=15m' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["total_bytes"]==1500 and x["hit_bytes"]==1000 and x["miss_bytes"]==500'
 api 'timeseries?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)["points"]'
 api 'users?period=15m&group=subnet' | python -c 'import json,sys; assert json.load(sys.stdin)["items"][0]["user_key"]=="192.0.2.0/24"'
+api 'services?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["service"]=="Steam"'
+api 'geography?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["country"]=="Unknown"'
+api 'users/detail?period=15m&ip=192.0.2.10' | python -c 'import json,sys; assert len(json.load(sys.stdin)["items"])==2'
+api 'users/sessions?period=15m&ip=192.0.2.10' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["requests"]==2'
+compose exec -T -e WS_USER="$DASHBOARD_USER" -e WS_PASS="$DASHBOARD_PASSWORD" backend python -u - <<'PY' > "$root/ws.out" 2>&1 &
+import asyncio,base64,json,os
+from websockets.legacy.client import connect
+async def test():
+    auth=base64.b64encode((os.environ['WS_USER']+':'+os.environ['WS_PASS']).encode()).decode()
+    async with connect('ws://frontend:8080/api/live?status=HIT',origin='http://frontend:8080',extra_headers={'Authorization':'Basic '+auth}) as ws:
+        assert json.loads(await asyncio.wait_for(ws.recv(),15))['type']=='ready'
+        print('READY',flush=True)
+        while True:
+            data=json.loads(await asyncio.wait_for(ws.recv(),30))
+            if data['type']=='events':
+                assert any(x['bytes']==999 for x in data['items']);print('PASS');return
+asyncio.run(test())
+PY
+ws_pid=$!
+for _ in $(seq 1 30); do grep -q READY "$root/ws.out" && break; sleep 1; done
+grep -q READY "$root/ws.out" || { cat "$root/ws.out"; exit 1; }
+append HIT 999
+wait "$ws_pid" || { cat "$root/ws.out"; exit 1; }
+wait_count 3
 mv "$LANCACHE_LOG_DIR/access.log" "$LANCACHE_LOG_DIR/access.log.1"
 append MISS 77; chmod 644 "$LANCACHE_LOG_DIR/access.log"
-wait_count 3
+wait_count 4
 compose restart collector
-wait_count 3
-sleep 3; wait_count 3
-echo 'PASS: authentication, REST, rotation and restart.'
+wait_count 4
+sleep 3; wait_count 4
+echo 'PASS: authentication, REST, WebSocket, rotation and restart.'

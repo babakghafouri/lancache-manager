@@ -13,3 +13,14 @@ def test_timeseries(monkeypatch):
     import backend.main as api
     monkeypatch.setattr(api,'query',lambda *a,**k:[])
     assert all(p['hit_bps']==0 for p in timeseries('15m')['points'])
+
+def test_buckets():
+    from backend.main import bucket
+    assert bucket(900,True)==1 and bucket(3600,True)==1 and bucket(2592000)>=3600
+def test_kpi_response(monkeypatch):
+    import backend.main as api
+    def fake(sql,params):
+        if 'max(rate)' in sql:return [{'peak_bps':8000}]
+        return [{'total_bytes':1500,'hit_bytes':1000,'miss_bytes':500,'requests':2,'unique_ips':1}]
+    monkeypatch.setattr(api,'query',fake)
+    result=api.kpi('15m');assert result['peak_bps']==8000 and result['peak_bucket_seconds']==1 and result['total_bytes']==1500
