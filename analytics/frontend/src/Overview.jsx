@@ -54,7 +54,7 @@ function CapacityMeter({label,data,loading,error}){
  <div className="storage-values"><span>Used <strong>{pc(data.used_pct)}</strong></span><span>Available <strong>{b(data.free_bytes)}</strong></span>{data.reserved_bytes>0&&<span>Reserved <strong>{b(data.reserved_bytes)}</strong></span>}</div>
  <div className="proto-track" role="meter" aria-label={label+' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={clamp(data.used_pct)}><span className="proto-fill" style={{width:clamp(data.used_pct)+'%',background:data.used_pct>=90?'#ef4444':data.used_pct>=75?'#f59e0b':'var(--accent-rx)'}}/></div>
  {data.device&&<p className="dash-note">Filesystem device {data.device}</p>}</>}
- </DashboardLayout>
+ </div>
 }
 function StorageCapacity({auto,refresh}){
  const state=useData('storage-capacity',{},refresh,true,auto?15000:0);
@@ -118,5 +118,5 @@ export function Dashboard({kpi,traffic,services,geo,users,live,auto,refresh,onNa
  <DashCard key="flow" title="Cache flow"><Feedback state={kpi}><div className="dash-flow"><div><small>Clients</small><strong>{n(k.unique_ips)}</strong></div><span aria-hidden="true">→</span><div className="flow-cache"><small>LanCache</small><strong>{b(k.total_bytes)}</strong></div><span aria-hidden="true">→</span><div><small>HIT / MISS+</small><strong>{pc(k.byte_hit_ratio)}</strong></div></div><p className="dash-note">Logical HTTP flow; not a measured network topology.</p></Feedback></DashCard>
  <DashCard key="apps" title="Apps Usage" extra={<button onClick={()=>onNavigate('apps')}>Open apps</button>}><AppSummary state={services} total={k.total_bytes||0} onNavigate={onNavigate}/></DashCard>
  <details key="details" className="md-card dash-details"><summary>Detailed traffic statistics / آمار تفصیلی</summary><div className="md-card-body"><Kpis state={kpi}/><Services state={services}/></div></details>
- </div>
+ </DashboardLayout>
 }
