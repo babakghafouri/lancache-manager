@@ -57,4 +57,7 @@ wait_count 4
 compose restart collector
 wait_count 4
 sleep 3; wait_count 4
+if [ -n "${XCACHE_BROWSER_MODULE:-}" ]; then
+  node scripts/browser-smoke.mjs
+fi
 echo 'PASS: authentication, REST, WebSocket, rotation and restart.'

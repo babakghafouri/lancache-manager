@@ -98,3 +98,11 @@
 .md-dialog{background:var(--bg-card);color:var(--text-main);border:1px solid var(--border);border-radius:12px;width:min(760px,94vw);padding:0;margin:auto}.md-dialog::backdrop{background:#0008;backdrop-filter:blur(4px)}
 @media(max-width:900px){.md-shell .au-hero{grid-template-columns:1fr}.tool-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.md-main{padding:8px}.md-card-body{padding:.75rem}.md-tabs{margin-left:0}}
 @media(max-width:500px){.md-clock,.md-divider{display:none}.md-topbar{gap:7px}.md-top-actions{gap:4px}.md-shell .au-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.md-shell .au-tile{padding:.5rem .5rem .75rem}.au-tile-spark{display:none}.tool-card-value{font-size:1.05rem}.tool-card-foot{white-space:normal}.md-actions{width:100%}.au-search{width:120px}.md-card-header{padding:.65rem}.md-page-title{font-size:.72rem}}
+
+/* Match the reference's compact wide-screen layout, with a contained mobile table. */
+.md-main,.md-card,.md-card-body,.md-table-wrap{min-width:0;max-width:100%}
+.md-shell .au-tile:hover{color:var(--text-main)}
+.md-shell .au-tile-rate{padding-right:30%;font-size:clamp(.85rem,1.05vw,1.2rem)}
+.md-shell .au-tile-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(min-width:1500px){.md-shell .au-tiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}}
+@media(max-width:500px){.md-shell .au-tile-rate{padding-right:0}.md-shell .au-tile-sub{font-size:.6rem}.md-topbar{height:auto;min-height:46px;flex-wrap:wrap}.md-top-actions{margin-left:auto}}

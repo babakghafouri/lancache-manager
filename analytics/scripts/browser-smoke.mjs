@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const {chromium}=await import(pathToFileURL(process.env.XCACHE_BROWSER_MODULE).href);
+const browser=await chromium.launch({headless:true});
+const base='http://127.0.0.1:'+process.env.DASHBOARD_PORT;
+const dir=process.env.XCACHE_SCREENSHOT_DIR;
+try {
+ const ctx=await browser.newContext({viewport:{width:2048,height:900},httpCredentials:{username:process.env.DASHBOARD_USER,password:process.env.DASHBOARD_PASSWORD}});
+ const page=await ctx.newPage(),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base);
+ await page.locator('.au-tile').filter({hasText:'Steam'}).waitFor();
+ await page.locator('.au-tile-spark').waitFor();
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+ assert.equal(await page.locator('.md-table tbody tr').count(),1);
+ assert.equal(await page.locator('.au-tile img').first().evaluate(img=>img.complete&&img.naturalWidth>0),true);
+ await page.evaluate(()=>document.fonts.ready);
+ if(dir){await mkdir(dir,{recursive:true});await page.screenshot({path:dir+'/apps-light.png',fullPage:true})}
+ await page.getByRole('searchbox').fill('not-a-service');
+ await page.getByText('No traffic in this selection.').waitFor();
+ await page.getByRole('searchbox').fill('');
+ await page.getByRole('button',{name:'Categories',exact:true}).click();
+ await page.locator('.au-tile').filter({hasText:'Gaming'}).waitFor();
+ await page.getByRole('button',{name:'Applications',exact:true}).click();
+ await page.locator('.au-tile').filter({hasText:'Steam'}).click();
+ await page.locator('dialog[open]').waitFor();
+ await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Toggle theme'}).click();
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+ if(dir)await page.screenshot({path:dir+'/apps-dark.png',fullPage:true});
+ await page.getByRole('button',{name:'Toggle theme'}).click();
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ if(dir)await page.screenshot({path:dir+'/apps-mobile.png',fullPage:true});
+ await page.getByRole('button',{name:'Traffic overview',exact:true}).click();
+ await page.locator('.overview-grid').waitFor();
+ await page.getByRole('button',{name:'Apps Usage',exact:true}).click();
+ await page.locator('.au-tile').waitFor();
+ assert.deepEqual(errors,[]);
+ console.log('PASS: Chromium Apps Usage, real sparkline, logo, search, categories, modal, theme, mobile, navigation.');
+}finally{await browser.close()}
