@@ -21,7 +21,7 @@ No destructive cache operations by default. Never include credentials, full quer
 - [x] Bounded line framing, record offsets, file identity and copytruncate witness helpers.
 - [ ] SHA-256 witness (727c83d): implemented; CI verification pending. Digest is not anonymization; identical replacement windows remain undetectable.
 - [x] Rust all-target baseline with isolated PostgreSQL and frontend lint/test/build (run 48719659138, commit 33e3b0f).
-- [ ] Backend baseline: NU1903 blocked restore; patched Microsoft.Bcl.Cryptography 10.0.16 pinned in da8619b; CI verification pending. Audit runtime/container versions before release.
+- [ ] Backend baseline: restore passed in run 48727252460 after the security pin; build failed with CS0246. Restore four missing Logs service source files byte-for-byte from pinned upstream; build/test verification pending. Audit runtime/container versions before release.
 - [ ] Full integrated baseline and integration tests.
 - [ ] Operational ingestion, bounded queue, transactional PostgreSQL checkpoint, idempotency and retention.
 - [ ] Slice accounting and authenticated dashboard/API; object explorer; live flows and IPFIX/NAT.
