@@ -204,6 +204,11 @@ def main():
     state=Path('/state'); spool=Spool(state/'spool.sqlite'); geo=Geo(os.getenv('GEOIP_DIR','/geoip'))
     tail=Tailer(path,spool,geo,flag('START_AT_END'),flag('BACKFILL_ROTATED'),float(os.getenv('ROTATION_GRACE_SECONDS','60')),flag('STORE_QUERY_STRING'))
     batch=max(1,int(os.getenv('BATCH_SIZE','2000'))); cap=max(batch,int(os.getenv('SPOOL_MAX_ROWS','200000'))); interval=max(.1,float(os.getenv('FLUSH_SECONDS','1')))
+    history=None; next_history=0.; history_report=0.
+    if flag('REPLAY_CURRENT_LOG'):
+        from collector.history import History
+        history=History(path,spool,geo,state,max(1,int(os.getenv('REPLAY_MIN_FREE_GB','20')))*1024**3,flag('STORE_QUERY_STRING'))
+    history_rate=max(1,min(10000,int(os.getenv('REPLAY_ROWS_PER_SECOND','1000'))))
     obs=Observer(); obs.schedule(Handler(),str(path.parent),recursive=False); obs.start()
     client=None; retry=0.; last_flush=0.; last_report=0.
     try:
@@ -218,6 +223,19 @@ def main():
                     LOG.error('ClickHouse insert failed (%s); durable queue retained',type(exc).__name__)
                     if client: client.close()
                     client=None; retry=now+5
+            # Live tail always has priority; replay is bounded and uses the same durable queue.
+            pending=spool.count()
+            if history and n<batch and pending<cap-batch and now>=retry and now>=next_history:
+                next_history=now+1
+                try:
+                    history.step(min(history_rate,cap-pending-batch))
+                    if now-history_report>=60:
+                        row=history.status()
+                        if row: LOG.info('history progress bytes=%s/%s',row[4],row[2])
+                        history_report=now
+                except (OSError,ValueError) as exc:
+                    LOG.warning('History replay paused: %s',type(exc).__name__ if isinstance(exc,OSError) else str(exc))
+                    next_history=now+30
             if path.exists() and pending<cap and (not pending or now>=retry): (state/'heartbeat').touch()
             if now-last_report>60:
                 LOG.info('queue=%s active_files=%s',pending,len(tail.files)); last_report=now
