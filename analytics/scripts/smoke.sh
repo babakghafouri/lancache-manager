@@ -26,6 +26,8 @@ api 'kpi?period=15m' | python -c 'import json,sys; x=json.load(sys.stdin); asser
 api 'timeseries?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)["points"]'
 api 'users?period=15m&group=subnet' | python -c 'import json,sys; assert json.load(sys.stdin)["items"][0]["user_key"]=="192.0.2.0/24"'
 api 'services?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["service"]=="Steam"'
+api 'service-series?period=15m' | python -c 'import json,sys; x=json.load(sys.stdin); assert sum(x["series"]["Steam"])==1500'
+api 'services?period=15m' | python -c 'import json,sys; x=json.load(sys.stdin)[0]; assert x["unique_ips"]==1 and x["top_ips"]==["192.0.2.10"]'
 api 'geography?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["country"]=="Unknown"'
 api 'users/detail?period=15m&ip=192.0.2.10' | python -c 'import json,sys; assert len(json.load(sys.stdin)["items"])==2'
 api 'users/sessions?period=15m&ip=192.0.2.10' | python -c 'import json,sys; assert json.load(sys.stdin)[0]["requests"]==2'

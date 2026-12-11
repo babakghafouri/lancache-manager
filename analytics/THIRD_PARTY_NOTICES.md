@@ -1,4 +1,4 @@
-Design reference: MikroDash (MIT). No application source ported. Reference license:
+Design reference: MikroDash (MIT). Apps Usage CSS component rules adapted from web/public/app.css at commit a9665138a0410cd45647613e7d55530097c4f0df. Reference license:
 
 MIT License
 
@@ -22,3 +22,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+Oxanium and Orbitron are bundled through Fontsource packages (SIL OFL 1.1); their package licenses apply. App logos will be added separately with upstream notices.

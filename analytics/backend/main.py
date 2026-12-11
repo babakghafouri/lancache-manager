@@ -105,7 +105,21 @@ def timeseries(period:str='24h',start:datetime|None=None,end:datetime|None=None)
 @app.get('/api/services')
 def services(period:str='24h',start:datetime|None=None,end:datetime|None=None):
     w,p,*_=conditions(period,start,end)
-    return query(f'SELECT service,{METRICS} FROM {BASE} WHERE {w} GROUP BY service ORDER BY total_bytes DESC LIMIT 200',p)
+    return query(f'SELECT service,{METRICS},uniqExact(client_ip) AS unique_ips,topK(1)(client_ip) AS top_ips FROM {BASE} WHERE {w} GROUP BY service ORDER BY total_bytes DESC LIMIT 200',p)
+
+@app.get('/api/service-series')
+def service_series(period:str='24h',start:datetime|None=None,end:datetime|None=None):
+    w,p,a,b,s=conditions(period,start,end)
+    step=max(1,int(s/60)+1); p['step']=step
+    rows=query(f"""SELECT service,intDiv(toUnixTimestamp(ts),{{step:UInt32}}) AS slot,sum(bytes) AS total
+        FROM {BASE} WHERE {w} AND service IN
+        (SELECT service FROM {BASE} WHERE {w} GROUP BY service ORDER BY sum(bytes) DESC LIMIT 12)
+        GROUP BY service,slot ORDER BY slot""",p)
+    first=int(a.timestamp())//step; last=int((b.timestamp()-0.001)//step)
+    series={}
+    for r in rows:
+        series.setdefault(r['service'],[0]*(last-first+1))[r['slot']-first]=r['total']
+    return {'bucket_seconds':step,'series':series}
 
 @app.get('/api/geography')
 def geography(period:str='24h',start:datetime|None=None,end:datetime|None=None):
