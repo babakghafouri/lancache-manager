@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { createRoot } from 'react-dom/client';
+import React,{useEffect,useState,useMemo} from 'react';
+import {createRoot} from 'react-dom/client';
 import '@fontsource/vazirmatn/400.css';
 import '@fontsource/vazirmatn/600.css';
 import '@fontsource/vazirmatn/700.css';
@@ -10,17 +10,32 @@ import '@fontsource/oxanium/700.css';
 import '@fontsource/orbitron/700.css';
 import './style.css';
 import './mikrodash.css';
-import { AppsUsage } from './AppsUsage';
-import { Input, useData } from './ui';
-import { Kpis, Traffic, Services, Geography } from './Overview';
-import { Users } from './Users';
-import { Live } from './Live';
-const periods = [['15m', '۱۵ دقیقه'], ['1h', '۱ ساعت'], ['24h', '۲۴ ساعت'], ['7d', '۷ روز'], ['30d', '۳۰ روز'], ['custom', 'دلخواه']];
-const localInput = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-function App() { const [compact, setCompact] = useState(false); const [period, setPeriod] = useState('1h'); const [start, setStart] = useState(localInput(new Date(Date.now() - 86400000))); const [end, setEnd] = useState(localInput(new Date())); const [custom, setCustom] = useState(null); const [refresh, setRefresh] = useState(0); const [tab, setTab] = useState('apps'); const [theme,setTheme]=useState(()=>localStorage.getItem('xcache-theme')==='dark'?'dark':'light'); useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('xcache-theme',theme)},[theme]); const [auto, setAuto] = useState(true); useEffect(()=>{document.documentElement.lang=tab==='apps'?'en':'fa';document.documentElement.dir=tab==='apps'?'ltr':'rtl';document.title=tab==='apps'?'XCacheDash | Apps Usage':'XCache | مرکز عملیات شبکه'},[tab]); const [rangeError, setRangeError] = useState(''); const params = useMemo(() => period === 'custom' ? (custom || { period: '24h' }) : { period }, [period, custom]); useEffect(() => { if (!auto || period === 'custom')
-    return; const t = setInterval(() => setRefresh(x => x + 1), 30000); return () => clearInterval(t); }, [auto, period]); const k = useData('kpi', params, refresh, ['overview','apps'].includes(tab)), t = useData('timeseries', params, refresh, tab === 'overview'), s = useData('services', params, refresh), g = useData('geography', params, refresh, tab === 'geo'); const names = (s.data || []).map(r => r.service); function apply(e) { e.preventDefault(); const a = new Date(start), b = new Date(end); if (!Number.isFinite(+a) || !Number.isFinite(+b) || b <= a || b - a > 90 * 86400000 || +b > Date.now() + 300000) {
-    setRangeError('بازه باید معتبر، حداکثر ۹۰ روز و غیرآینده باشد.');
-    return;
-} setRangeError(''); setCustom({ period: 'custom', start: a.toISOString(), end: b.toISOString() }); } return tab==='apps'?<AppsUsage period={period} setPeriod={setPeriod} params={params} refresh={refresh} onRefresh={()=>setRefresh(x=>x+1)} state={s} kpi={k} theme={theme} toggleTheme={()=>setTheme(x=>x==='light'?'dark':'light')} onNavigate={setTab}/>:<div className={`shell ${compact ? "compact" : ""}`}><aside><div className="brand"><div className="logo">X</div><div className="brand-name"><b>XCache</b><small>ANALYTICS / NOC</small></div></div><button className="nav-toggle" aria-label="تغییر اندازه منو" aria-expanded={!compact} onClick={() => setCompact(x => !x)}>☰</button><nav aria-label="ناوبری اصلی">{[['apps','Apps Usage','▥'], ['overview', 'نمای کلی', '▦'], ['users', 'کاربران', '◎'], ['geo', 'جغرافیا و ASN', '◉'], ['live', 'لاگ زنده', '≋']].map(([v, label, glyph]) => <button key={v} title={label} aria-label={label} aria-current={tab === v ? 'page' : undefined} className={tab === v ? 'active' : ''} onClick={() => setTab(v)}><span className="nav-icon" aria-hidden="true">{glyph}</span><span className="nav-label">{label}</span></button>)}</nav><div className="aside-foot">مانیتورینگ کش<br /><small>HTTP analytics · UTC storage</small></div></aside><main><header className="top"><div><p className="eyebrow">مرکز عملیات شبکه / NOC</p><h1>{{overview:"نمای کلی ترافیک",users:"کاربران و شبکه‌ها",geo:"جغرافیا و ASN",live:"مانیتور زنده"}[tab]}</h1><p className="muted">ترافیک، کارایی کش و رفتار درخواست‌های کاربران</p></div><div className="top-actions"><button aria-label="Theme" onClick={()=>setTheme(x=>x==='light'?'dark':'light')}>{theme==='light'?'☾':'☀'}</button><button onClick={() => setRefresh(x => x + 1)}>↻ به‌روزرسانی</button><label className="check"><input type="checkbox" checked={auto} onChange={e => setAuto(e.target.checked)}/> خودکار ۳۰ ثانیه</label></div></header>{tab !== 'live' && <section className="range"><div className="filters">{periods.map(([v, label]) => <button key={v} className={period === v ? 'active' : ''} onClick={() => { setPeriod(v); if (v === 'custom' && !custom)
-    setCustom({ period: 'custom', start: new Date(Date.now() - 86400000).toISOString(), end: new Date().toISOString() }); }}>{label}</button>)}</div>{period === 'custom' && <form className="filters" onSubmit={apply}><Input label="از (زمان محلی)" type="datetime-local" value={start} onChange={setStart}/><Input label="تا (زمان محلی)" type="datetime-local" value={end} onChange={setEnd}/><button type="submit">اعمال بازه</button>{rangeError && <span className="error">{rangeError}</span>}</form>}</section>}{tab === 'overview' && <><Kpis state={k}/><div className="overview-grid"><Traffic state={t}/><Services state={s}/></div></>}{tab === 'users' && <Users params={params} refresh={refresh} services={names}/>}{tab === 'geo' && <Geography state={g}/>}{tab === 'live' && <Live services={names}/>}<footer>نرخ‌ها از بایت پاسخ HTTP محاسبه می‌شوند؛ ترافیک HTTPS عبوری و اندازه‌گیری مستقیم لینک در این داده‌ها نیست.</footer></main></div>; }
-createRoot(document.getElementById('root')).render(<App />);
+import './dashboard.css';
+import {AppsUsage} from './AppsUsage';
+import {Topbar,pages} from './Shell';
+import {Input,useData} from './ui';
+import {Dashboard,Geography} from './Overview';
+import {Users} from './Users';
+import {Live} from './Live';
+const periods=[['15m','15 minutes'],['1h','Last hour'],['24h','24 hours'],['7d','7 days'],['30d','30 days'],['custom','Custom']];
+const localInput=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+function App(){
+ const [period,setPeriod]=useState('1h'),[start,setStart]=useState(localInput(new Date(Date.now()-86400000))),[end,setEnd]=useState(localInput(new Date())),[custom,setCustom]=useState(null),[refresh,setRefresh]=useState(0),[tab,setTab]=useState('overview'),[theme,setTheme]=useState(()=>localStorage.getItem('xcache-theme')==='dark'?'dark':'light'),[auto,setAuto]=useState(true),[rangeError,setRangeError]=useState('');
+ useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('xcache-theme',theme)},[theme]);
+ useEffect(()=>{document.documentElement.lang='en';document.documentElement.dir='ltr';document.title='XCacheDash | '+pages.find(p=>p[0]===tab)?.[1]},[tab]);
+ const params=useMemo(()=>period==='custom'?(custom||{period:'24h'}):{period},[period,custom]);
+ useEffect(()=>{if(!auto||period==='custom')return;const t=setInterval(()=>setRefresh(x=>x+1),30000);return()=>clearInterval(t)},[auto,period]);
+ const k=useData('kpi',params,refresh,['overview','apps','users'].includes(tab)),t=useData('timeseries',params,refresh,tab==='overview'),s=useData('services',params,refresh),g=useData('geography',params,refresh,['geo','overview'].includes(tab)),u=useData('users',{...params,limit:5},refresh,tab==='overview');
+ const names=(s.data||[]).map(r=>r.service);
+ function changePeriod(v){setPeriod(v);if(v==='custom'&&!custom)setCustom({period:'custom',start:new Date(start).toISOString(),end:new Date(end).toISOString()})}
+ function apply(e){e.preventDefault();const a=new Date(start),b=new Date(end);if(!Number.isFinite(+a)||!Number.isFinite(+b)||b<=a||b-a>90*86400000||+b>Date.now()+300000){setRangeError('Choose a valid range of at most 90 days, not in the future.');return}setRangeError('');setCustom({period:'custom',start:a.toISOString(),end:b.toISOString()})}
+ return <div className="md-shell" dir="ltr"><Topbar tab={tab} onNavigate={setTab} theme={theme} toggleTheme={()=>setTheme(x=>x==='light'?'dark':'light')} onRefresh={()=>setRefresh(x=>x+1)} auto={auto} setAuto={setAuto} error={s.error}/>
+ <main className="md-main md-workspace">{tab!=='live'&&<section className="md-card md-range"><div className="md-card-header"><div className="md-heading"><h1 className="card-title">{pages.find(p=>p[0]===tab)?.[1]}</h1><div className="md-tabs" role="group" aria-label="Dashboard time range">{periods.map(([v,label])=><button key={v} className={period===v?'selected':''} aria-pressed={period===v} onClick={()=>changePeriod(v)}>{label}</button>)}</div></div><span className="md-range-note">HTTP analytics · UTC storage</span></div>{period==='custom'&&<form className="filters md-card-body" onSubmit={apply}><Input label="From (local)" type="datetime-local" value={start} onChange={setStart}/><Input label="To (local)" type="datetime-local" value={end} onChange={setEnd}/><button type="submit">Apply range</button>{rangeError&&<span className="error">{rangeError}</span>}</form>}</section>}
+ {tab==='overview'&&<Dashboard kpi={k} traffic={t} services={s} geo={g} users={u} onNavigate={setTab}/>}
+ {tab==='apps'&&<AppsUsage period={period} setPeriod={changePeriod} params={params} refresh={refresh} state={s} kpi={k} onNavigate={setTab}/>}
+ {tab==='users'&&<Users params={params} refresh={refresh} services={names} kpi={k}/>}
+ {tab==='geo'&&<Geography state={g}/>}
+ {tab==='live'&&<Live services={names}/>}
+ <footer className="md-foot">HTTP response bytes and completion-time rates; not physical link utilization or HTTPS passthrough. <span lang="fa" dir="rtl">آمار بر اساس پاسخ‌های ثبت‌شده در لاگ کش است.</span></footer></main></div>
+}
+createRoot(document.getElementById('root')).render(<App/>);

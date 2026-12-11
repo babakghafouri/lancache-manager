@@ -10,7 +10,7 @@ export function useData(path,params,refresh=0,enabled=true){
  return()=>{active=false;c.abort();};},[path,key,refresh,enabled]);
  return state;
 }
-export function Panel({title,sub,children,extra}){return <section className="panel"><header className="panel-head"><div><h2>{title}</h2>{sub&&<p>{sub}</p>}</div>{extra}</header>{children}</section>;}
+export function Panel({title,sub,children,extra}){return <section className="panel md-card"><header className="panel-head md-card-header"><div><h2 className="card-title">{title}</h2>{sub&&<p>{sub}</p>}</div>{extra}</header><div className="md-card-body">{children}</div></section>;}
 export function Feedback({state,children}){return <>{state.error&&<p className="error" role="alert">{state.error}</p>}{state.loading&&<p className="muted" role="status">در حال دریافت داده…</p>}{!state.error&&state.data!=null&&children}</>;}
 export function Badge({value}){return <span dir="ltr" className={'tag '+(value==='HIT'?'hit':['MISS','BYPASS','EXPIRED'].includes(value)?'miss':'other')}>{value}</span>;}
 export function Select({value,onChange,options,label}){return <label className="field"><span>{label}</span><select value={value} onChange={e=>onChange(e.target.value)}>{options.map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label>;}
