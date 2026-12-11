@@ -30,6 +30,60 @@ function NetworkChart({auto,refresh}){
  {state.error||data?.error?<p role="status" className="dash-note">{state.error||data.error}</p>:points.length<2?<p role="status" className="dash-note">Waiting for host network samples…</p>:<div className="dash-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={points} margin={{top:5,right:12,bottom:0,left:0}}><CartesianGrid stroke="var(--border)" strokeOpacity={.3} vertical={false}/><XAxis dataKey="ts" tickFormatter={time} tick={{fontSize:9}} minTickGap={50}/><YAxis tickFormatter={bps} tick={{fontSize:9}} width={75}/><Tooltip contentStyle={tooltip} labelFormatter={time} formatter={v=>bps(v)}/><Area type="linear" dataKey="rx_bps" name="RX" stroke="var(--accent-rx)" fill="var(--accent-rx)" fillOpacity={.09} isAnimationActive={false}/><Area type="linear" dataKey="tx_bps" name="TX" stroke="var(--accent-tx)" fill="var(--accent-tx)" fillOpacity={.09} isAnimationActive={false}/></AreaChart></ResponsiveContainer></div>}
  <p className="dash-note">Host Linux interface counters · 1s samples · last 120 samples · includes all traffic on selected interface.</p></DashCard>
 }
+const byteRate=v=>v==null?'—':scaled(v,['B/s','KB/s','MB/s','GB/s','TB/s']);
+const storageTime=v=>time(typeof v==='number'&&v<1e12?v*1000:v);
+const ioRate=v=>v==null?'—':n(v)+' IOPS';
+function StorageTrend({title,points,readKey,writeKey,format}){
+ return <div className="storage-trend" role="group" aria-label={title}>
+  <h3>{title}</h3>
+  <div className="dash-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={points} margin={{top:5,right:10,bottom:0,left:0}}>
+   <CartesianGrid stroke="var(--border)" strokeOpacity={.3} vertical={false}/>
+   <XAxis dataKey="timestamp" tickFormatter={storageTime} tick={{fontSize:9}} minTickGap={45}/>
+   <YAxis tickFormatter={format} tick={{fontSize:9}} width={75}/>
+   <Tooltip contentStyle={tooltip} labelFormatter={storageTime} formatter={format}/>
+   <Area type="linear" dataKey={readKey} name="Read" stroke="var(--accent-rx)" fill="var(--accent-rx)" fillOpacity={.09} isAnimationActive={false} connectNulls={false}/>
+   <Area type="linear" dataKey={writeKey} name="Write" stroke="var(--accent-tx)" fill="var(--accent-tx)" fillOpacity={.09} isAnimationActive={false} connectNulls={false}/>
+  </AreaChart></ResponsiveContainer></div>
+ </div>;
+}
+function StorageCapacity({auto,refresh}){
+ const state=useData('storage-capacity',{},refresh,true,auto?15000:0),data=state.data;
+ return <div className="storage-capacity" role="group" aria-label="ClickHouse filesystem">
+  <h3>ClickHouse filesystem</h3>
+  {state.loading?<p role="status" className="dash-note">Checking filesystem capacity…</p>:state.error||!data?.available?<p role="status" className="dash-note">Filesystem capacity unavailable.</p>:<>
+   <div className="storage-values"><span>Capacity <strong>{b(data.total_bytes)}</strong></span><span>Used <strong>{b(data.used_bytes)} · {pc(data.used_pct)}</strong></span><span>Available <strong>{b(data.free_bytes)}</strong></span></div>
+   {data.used_pct!=null&&<div className="proto-track" role="meter" aria-label="ClickHouse filesystem used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={clamp(data.used_pct)}><span className="proto-fill" style={{width:clamp(data.used_pct)+'%',background:data.used_pct>=90?'#ef4444':data.used_pct>=75?'#f59e0b':'var(--accent-rx)'}}/></div>}
+  </>}
+ </div>;
+}
+function StorageIO({auto,refresh}){
+ const [device,setDevice]=useState('');
+ const state=useData('storage-io',{device},refresh,true,auto?1000:0),data=state.data;
+ const devices=data?.devices||[],selected=device||data?.device||'';
+ const correctDevice=!device||data?.device===device, current=correctDevice?data?.current:null;
+ const points=correctDevice?data?.points||[]:[];
+ const valid=points.filter(p=>p.read_bps!=null||p.write_bps!=null||p.read_iops!=null||p.write_iops!=null).length;
+ return <DashCard title="Storage I/O" kind="dash-storage" extra={<div className="dash-legend">
+  <select aria-label="Storage device" value={device} onChange={e=>setDevice(e.target.value)} disabled={!devices.length&&!device}>
+   <option value="">{data?.device&&!device?'Automatic · '+data.device:'Automatic'}</option>
+   {device&&!devices.some(d=>d.name===device)&&<option value={device}>{device} · unavailable</option>}
+   {devices.map(d=><option key={d.name} value={d.name}>{d.name} ({d.major}:{d.minor})</option>)}
+  </select><span className="dash-note">{auto?'Live · 1s':'Paused'}</span>
+ </div>}>
+  {state.error?<p role="status" className="dash-note">Disk telemetry request failed. Use refresh to retry.</p>:state.loading||(!correctDevice&&devices.some(d=>d.name===device))?<p role="status" className="dash-note">Reading host disk counters…</p>:device&&(!correctDevice||!devices.some(d=>d.name===selected))?<p role="status" className="dash-note">Selected storage device unavailable. Choose another device.</p>:!data?.available?<p role="status" className="dash-note">Host disk counters unavailable.</p>:<>
+   <div className="storage-values">
+    <strong className="au-rx">Read {byteRate(current?.read_bps)} · {ioRate(current?.read_iops)}</strong>
+    <strong className="au-tx">Write {byteRate(current?.write_bps)} · {ioRate(current?.write_iops)}</strong>
+   </div>
+   {valid<2?<p role="status" className="dash-note">Waiting for more valid disk samples…</p>:<div className="storage-charts">
+    <StorageTrend title="Throughput" points={points} readKey="read_bps" writeKey="write_bps" format={byteRate}/>
+    <StorageTrend title="Operations per second" points={points} readKey="read_iops" writeKey="write_iops" format={ioRate}/>
+   </div>}
+  </>}
+  <p className="dash-note">Linux disk counters for the selected device only. Disks and their partitions are not added together.</p>
+  <StorageCapacity auto={auto} refresh={refresh}/>
+ </DashCard>;
+}
 const gib=v=>v==null?'—':n(v/1073741824)+' GiB';
 const uptime=v=>v==null?'—':Math.floor(v/86400)+'d '+Math.floor(v%86400/3600)+'h '+Math.floor(v%3600/60)+'m';
 function SystemResources({auto,refresh}){
@@ -51,6 +105,7 @@ export function Dashboard({kpi,traffic,services,geo,users,live,auto,refresh,onNa
  <DashCard title={live?'Cache traffic · Live 60s':'Cache traffic · selected range'} kind="dash-traffic" extra={<div className="dash-legend"><span className="au-tx">● HIT {bps(last?.hit_bps)}</span><span className="au-rx">● MISS+ {bps(last?.miss_bps)}</span><span className="dash-other">● OTHER {bps(last?.other_bps)}</span></div>}><Feedback state={traffic}><div className="dash-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={pts} margin={{top:5,right:12,bottom:0,left:0}}><CartesianGrid stroke="var(--border)" strokeOpacity={.3} vertical={false}/><XAxis dataKey="ts" tickFormatter={time} stroke="var(--text-muted)" tick={{fontSize:9}} minTickGap={50}/><YAxis tickFormatter={bps} stroke="var(--text-muted)" tick={{fontSize:9}} width={75}/><Tooltip contentStyle={tooltip} labelFormatter={time} formatter={v=>bps(v)}/>{Object.entries(colors).map(([key,color])=><Area key={key} type="linear" dataKey={key+'_bps'} name={key.toUpperCase()} stroke={color} fill={color} fillOpacity={.09} strokeWidth={1.4} isAnimationActive={false}/>)}</AreaChart></ResponsiveContainer></div></Feedback></DashCard>
  <DashCard title="Delivery rate" kind="dash-bandwidth"><Feedback state={traffic}><div className="dash-meters">{[['HIT',last?.hit_bps,'var(--accent-tx)'],['MISS+',last?.miss_bps,'var(--accent-rx)']].map(([label,v,color])=><div className="dash-meter" key={label}><span>{label}</span><div className="dash-meter-track"><div style={{height:clamp(100*(v||0)/max)+'%',background:color}}/></div><strong>{bps(v)}</strong></div>)}</div><p className="dash-note">Last completed bucket / observed peak, not link capacity.</p></Feedback></DashCard>
  <DashCard title="HTTP requests" kind="dash-requests" extra={<button onClick={()=>onNavigate('live')}>Live logs</button>}><Feedback state={kpi}><div className="conn-stats"><div><div className="conn-stat-val">{n(requests)}</div><div className="conn-stat-lbl">total requests</div></div><div><div className="conn-stat-val">{n(k.unique_ips)}</div><div className="conn-stat-lbl">unique IPs</div></div></div><div className="dash-proto"><BarLine label="HIT" value={k.hit_requests} total={requests} color="var(--accent-tx)"/><BarLine label="MISS+" value={k.miss_requests} total={requests} color="var(--accent-rx)"/><BarLine label="Other" value={other} total={requests} color="var(--accent-alt)"/></div></Feedback><h3 className="dash-subtitle">Top clients by bytes</h3><Feedback state={users}>{(users.data?.items||[]).map(r=><div className="dash-list-row" key={r.user_key}><bdi>{r.user_key}</bdi><span>{r.services?.[0]||'—'}</span><strong>{b(r.total_bytes)}</strong></div>)}</Feedback><button className="dash-link" onClick={()=>onNavigate('users')}>View all clients →</button><h3 className="dash-subtitle">Top services by bytes</h3><Feedback state={services}>{(services.data||[]).slice(0,5).map(r=><div className="dash-list-row" key={r.service}><span>{r.service}</span><span>{n(r.requests)} requests</span><strong>{b(r.total_bytes)}</strong></div>)}</Feedback></DashCard>
+ <StorageIO auto={auto} refresh={refresh}/>
  <div className="dash-middle"><SystemResources auto={auto} refresh={refresh}/><DashCard title="Cache efficiency"><Feedback state={kpi}><div className="gauge-row"><Gauge label="BYTE HIT" value={k.byte_hit_ratio} color="var(--accent-tx)"/><Gauge label="REQUEST HIT" value={k.request_hit_ratio} color="var(--accent-rx)"/><Gauge label="OTHER BYTES" value={k.total_bytes?100*k.other_bytes/k.total_bytes:0} color="var(--accent-alt)"/></div><div className="dash-system-meta">Peak delivery {bps(k.peak_bps)} · {n(k.peak_bucket_seconds)}s buckets</div><div className="dash-status">● {n(k.requests)} recorded HTTP requests</div></Feedback></DashCard>
  <DashCard title="Delivery totals"><Feedback state={kpi}><div className="dash-totals">{[['TOTAL',k.total_bytes],['HIT',k.hit_bytes],['MISS+',k.miss_bytes],['OTHER',k.other_bytes]].map(([label,v])=><div key={label}><small>{label}</small><strong>{b(v)}</strong></div>)}</div></Feedback></DashCard>
  <DashCard title="Cache flow"><Feedback state={kpi}><div className="dash-flow"><div><small>Clients</small><strong>{n(k.unique_ips)}</strong></div><span aria-hidden="true">→</span><div className="flow-cache"><small>LanCache</small><strong>{b(k.total_bytes)}</strong></div><span aria-hidden="true">→</span><div><small>HIT / MISS+</small><strong>{pc(k.byte_hit_ratio)}</strong></div></div><p className="dash-note">Logical HTTP flow; not a measured network topology.</p></Feedback></DashCard></div>

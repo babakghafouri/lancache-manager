@@ -14,8 +14,30 @@ try {
  const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  let liveTrafficRequests=0,networkRequests=0,resourceRequests=0;
  page.on('request',r=>{if(r.url().includes('/api/timeseries?period=1m'))liveTrafficRequests++;if(r.url().includes('/api/network?'))networkRequests++;if(r.url().includes('/api/resources'))resourceRequests++});
+ // Use a deterministic disk sample so the runner's device names and load do not affect chart assertions.
+ await page.route(/\/api\/storage-io(?:\?|$)/,route=>{
+  const selected=new URL(route.request().url()).searchParams.get('device')||'fixture-a';
+  const points=[1,2].map(sec=>({timestamp:new Date(Date.UTC(2026,0,1,0,0,sec)).toISOString(),
+   read_bps:selected==='fixture-b'?32000:16000,write_bps:8000,read_iops:42,write_iops:10}));
+  return route.fulfill({json:{available:true,interval_seconds:1,device:selected,
+   devices:[{name:'fixture-a',major:8,minor:0},{name:'fixture-b',major:8,minor:1}],current:points.at(-1),points}});
+ });
+ await page.route(/\/api\/storage-capacity(?:\?|$)/,route=>route.fulfill({json:{
+  available:true,scope:'clickhouse_data_filesystem',total_bytes:1000000000,free_bytes:750000000,
+  used_bytes:250000000,used_pct:25,
+ }}));
  await page.goto(base);
  await page.locator('.dash-network .recharts-area').first().waitFor();
+ const diskSelector=page.getByRole('combobox',{name:'Storage device'});
+ await page.getByRole('heading',{name:'Storage I/O',exact:true}).waitFor();
+ await page.locator('.dash-storage .storage-values').getByText('Read 16 KB/s · 42 IOPS',{exact:true}).waitFor();
+ await page.getByRole('group',{name:'Throughput'}).locator('.recharts-area').first().waitFor();
+ await page.getByRole('group',{name:'Operations per second'}).locator('.recharts-area').first().waitFor();
+ await diskSelector.selectOption('fixture-b');
+ await page.locator('.dash-storage .storage-values').getByText('Read 32 KB/s · 42 IOPS',{exact:true}).waitFor();
+ await diskSelector.selectOption('');
+ await page.getByRole('meter',{name:'ClickHouse filesystem used'}).waitFor();
+ assert.equal(await page.getByRole('meter',{name:'ClickHouse filesystem used'}).getAttribute('aria-valuenow'),'25');
  await page.getByRole('combobox',{name:'Network interface'}).waitFor();
  await page.waitForFunction(()=>document.querySelector('.dash-network select')?.options.length>0);
  for(let i=0;i<30&&(liveTrafficRequests<2||networkRequests<2);i++)await page.waitForTimeout(500);
