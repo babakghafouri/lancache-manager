@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from common.db import connect
 from backend.network import NetworkSampler
 from backend.resources import ResourceSampler
+from backend.storage import StorageSampler
 from contextlib import asynccontextmanager
 
 LOG=logging.getLogger('analytics')
@@ -79,10 +80,11 @@ def query(sql,params=None):
 
 network=NetworkSampler()
 resources=ResourceSampler()
+storage_io=StorageSampler()
 
 @asynccontextmanager
 async def lifespan(app):
-    tasks=[asyncio.create_task(sampler.run()) for sampler in (network,resources)]
+    tasks=[asyncio.create_task(sampler.run()) for sampler in (network,resources,storage_io)]
     try:
         yield
     finally:
@@ -99,6 +101,30 @@ def network_stats(interface:str=Query('',max_length=128)):
 @app.get('/api/resources')
 def resource_stats():
     return resources.snapshot()
+
+@app.get('/api/storage-io')
+def storage_stats(device:str=Query('',max_length=128)):
+    return storage_io.snapshot(device)
+
+@app.get('/api/storage-capacity')
+def storage_capacity():
+    scope = 'clickhouse_data_filesystem'
+    unavailable = {'available': False, 'scope': scope}
+    try:
+        # The bundled ClickHouse config uses its local default disk for analytics.
+        rows = query("SELECT total_space, free_space FROM system.disks WHERE name = 'default' LIMIT 1")
+        if not rows:
+            return unavailable
+        total, free = rows[0]['total_space'], rows[0]['free_space']
+        if not (0 < total < 2**64 - 1 and 0 <= free <= total):
+            return unavailable
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            raise
+        return unavailable
+    used = total - free
+    return {'available': True, 'scope': scope, 'total_bytes': total, 'free_bytes': free,
+            'used_bytes': used, 'used_pct': 100 * used / total}
 
 @app.get('/health')
 def health():
