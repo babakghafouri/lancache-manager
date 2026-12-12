@@ -36,10 +36,10 @@ const NetworkChart=React.memo(function NetworkChart(){
   <select aria-label="Network interface" value={selected} onChange={e=>state.setInterface(e.target.value)}>
    <option value="">Automatic{data?.interface?' · '+data.interface:''}</option>
    {(data?.interfaces||[]).map(name=><option key={name} value={name}>{name}</option>)}
-  </select><span className="dash-note">{state.connection==='connected'?'Live · 1s':state.connection==='paused'?'Paused':'Reconnecting'}</span>
+  </select><span className="dash-note" title={state.connectionError||undefined}>{state.connection==='connected'?'Live · 1s':state.connection==='polling'?'REST fallback · 2s':state.connection==='paused'?'Paused':'Reconnecting'}</span>
   <span className="au-rx">↓ RX {bps(last?.rx_bps)}</span><span className="au-tx">↑ TX {bps(last?.tx_bps)}</span>
  </div>}>
- {state.error?<p role="status" className="dash-note">{state.error}</p>:points.length<2?<p role="status" className="dash-note">Waiting for host network samples…</p>:<RealtimeChart points={points} series={networkSeries} format={bps} windowSeconds={60} ariaLabel="Network receive and transmit rates" active={state.connection==='connected'}/>}
+ {state.error?<p role="status" className="dash-note">{state.error}</p>:points.length<2?<p role="status" className="dash-note">Waiting for host network samples…</p>:<RealtimeChart points={points} series={networkSeries} format={bps} windowSeconds={60} ariaLabel="Network receive and transmit rates" active={state.connection==='connected'||state.connection==='polling'}/>}
  <p className="dash-note">Host Linux interface counters · 1s samples · last 120 samples · includes all traffic on selected interface.</p>
  </DashCard>;
 });
@@ -71,13 +71,13 @@ const StorageIO=React.memo(function StorageIO(){
    <option value="">Automatic{data?.device?' · '+data.device:''}</option>
    {selected&&!devices.some(d=>d.name===selected)&&<option value={selected}>{selected} · unavailable</option>}
    {devices.map(d=><option key={d.name} value={d.name}>{d.name} ({d.major}:{d.minor})</option>)}
-  </select><span className="dash-note">{state.connection==='connected'?'Live · 1s':state.connection==='paused'?'Paused':'Reconnecting'}</span>
+  </select><span className="dash-note" title={state.connectionError||undefined}>{state.connection==='connected'?'Live · 1s':state.connection==='polling'?'REST fallback · 2s':state.connection==='paused'?'Paused':'Reconnecting'}</span>
  </div>}>
   {state.error?<p role="status" className="dash-note">Disk telemetry unavailable: {state.error}</p>:state.loading?<p role="status" className="dash-note">Reading host disk counters…</p>:!data?.available?<p role="status" className="dash-note">Host disk counters unavailable.</p>:<>
    <div className="storage-values"><strong className="au-rx">Read {byteRate(current?.read_bps)} · {ioRate(current?.read_iops)}</strong><strong className="au-tx">Write {byteRate(current?.write_bps)} · {ioRate(current?.write_iops)}</strong></div>
    {valid<2?<p role="status" className="dash-note">Waiting for more valid disk samples…</p>:<div className="storage-charts">
-    <StorageTrend title="Throughput" points={points} readKey="read_bps" format={byteRate} active={state.connection==='connected'}/>
-    <StorageTrend title="Operations per second" points={points} readKey="read_iops" format={ioRate} active={state.connection==='connected'}/>
+    <StorageTrend title="Throughput" points={points} readKey="read_bps" format={byteRate} active={state.connection==='connected'||state.connection==='polling'}/>
+    <StorageTrend title="Operations per second" points={points} readKey="read_iops" format={ioRate} active={state.connection==='connected'||state.connection==='polling'}/>
    </div>}
   </>}
   <p className="dash-note">Linux disk counters for the selected device only. Disks and their partitions are not added together.</p>
@@ -88,11 +88,11 @@ const uptime=v=>v==null?'—':Math.floor(v/86400)+'d '+Math.floor(v%86400/3600)+
 const SystemResources=React.memo(function SystemResources(){
  const state=useResourcesTelemetry(),data=state.data,c=data?.current||{},points=data?.points||[];
  const color=v=>v>=90?'#ef4444':v>=75?'#f59e0b':'var(--accent-tx)';
- return <DashCard title="System resources" kind="dash-resources" extra={<span className="dash-note">Host · {state.connection==='connected'?'Live 1s':state.connection==='paused'?'Paused':'Reconnecting'}</span>}>
+ return <DashCard title="System resources" kind="dash-resources" extra={<span className="dash-note" title={state.connectionError||undefined}>Host · {state.connection==='connected'?'Live 1s':state.connection==='polling'?'REST fallback · 2s':state.connection==='paused'?'Paused':'Reconnecting'}</span>}>
  {state.error?<p role="status" className="dash-note">{state.error}</p>:state.loading?<p role="status" className="dash-note">Reading host resource counters…</p>:<>
  <div className="gauge-row"><Gauge label="CPU" value={c.cpu_pct} color={color(c.cpu_pct)}/><Gauge label="RAM" value={c.ram_pct} color={color(c.ram_pct)}/><Gauge label="SWAP" value={c.swap_pct} color={color(c.swap_pct)}/></div>
  <div className="resource-meta"><div><small>Logical CPUs</small><strong>{n(c.logical_cpus)}</strong></div><div><small>RAM used / total</small><strong>{gib(c.ram_used_bytes)} / {gib(c.ram_total_bytes)}</strong></div><div><small>Swap used / total</small><strong>{c.swap_total_bytes===0?'Not configured':gib(c.swap_used_bytes)+' / '+gib(c.swap_total_bytes)}</strong></div><div><small>Uptime</small><strong>{uptime(c.uptime_seconds)}</strong></div><div><small>Load average (1 / 5 / 15m)</small><strong>{[c.load_1,c.load_5,c.load_15].map(n).join(' / ')}</strong></div></div>
- {points.length<2?<p role="status" className="dash-note">Waiting for host samples…</p>:<RealtimeChart className="resource-chart" points={points} series={resourceSeries} format={pc} windowSeconds={120} ariaLabel="CPU RAM and swap utilization" active={state.connection==='connected'}/>}
+ {points.length<2?<p role="status" className="dash-note">Waiting for host samples…</p>:<RealtimeChart className="resource-chart" points={points} series={resourceSeries} format={pc} windowSeconds={120} ariaLabel="CPU RAM and swap utilization" active={state.connection==='connected'||state.connection==='polling'}/>}
  <p className="dash-note">CPU excludes idle and I/O wait; RAM used = total − available. Last 120 samples.</p></>}
  </DashCard>;
 });
