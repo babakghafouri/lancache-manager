@@ -217,6 +217,7 @@ def sessions(ip:str,period:str='24h',start:datetime|None=None,end:datetime|None=
 async def live(ws:WebSocket):
     origin=ws.headers.get('origin',''); host=ws.headers.get('host','')
     if not origin or urlsplit(origin).scheme not in ('http','https') or urlsplit(origin).netloc.lower()!=host.lower():
+        LOG.warning('Rejected live WebSocket Origin: origin=%r host=%r', origin, host)
         await ws.close(code=1008); return
     ip=ws.query_params.get('ip',''); service=ws.query_params.get('service',''); status=ws.query_params.get('status','')
     try:
