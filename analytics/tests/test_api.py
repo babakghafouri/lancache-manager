@@ -1,0 +1,85 @@
+from datetime import datetime
+import pytest
+from fastapi import HTTPException
+from backend.main import window, conditions, timeseries
+def test_window():
+    assert window('15m')[2]==900
+    with pytest.raises(HTTPException): window('bad')
+    with pytest.raises(HTTPException): window('custom',datetime.now(),datetime.now())
+def test_filters():
+    w,p,*_=conditions('1h',None,None,'192.168.1.9/24',"' OR 1=1",'HIT',"' UNION SELECT")
+    assert p['ip']=='192.168.1.0/24' and 'OR 1=1' not in w and 'UNION SELECT' not in w
+def test_timeseries(monkeypatch):
+    import backend.main as api
+    monkeypatch.setattr(api,'query',lambda *a,**k:[])
+    assert all(p['hit_bps']==0 for p in timeseries('15m')['points'])
+
+def test_buckets():
+    from backend.main import bucket
+    assert bucket(900,True)==1 and bucket(3600,True)==1 and bucket(2592000)>=3600
+def test_kpi_response(monkeypatch):
+    import backend.main as api
+    def fake(sql,params):
+        if 'max(rate)' in sql:return [{'peak_bps':8000}]
+        return [{'total_bytes':1500,'hit_bytes':1000,'miss_bytes':500,'requests':2,'unique_ips':1}]
+    monkeypatch.setattr(api,'query',fake)
+    result=api.kpi('15m');assert result['peak_bps']==8000 and result['peak_bucket_seconds']==1 and result['total_bytes']==1500
+
+
+def test_storage_capacity_reports_only_default_clickhouse_filesystem(monkeypatch):
+    import backend.main as api
+
+    def fake(sql):
+        assert "FROM system.disks WHERE name = 'default'" in sql
+        return [{'total_space': 1024, 'free_space': 256}]
+
+    monkeypatch.setattr(api, 'query', fake)
+    assert api.storage_capacity() == {
+        'available': True, 'scope': 'clickhouse_data_filesystem', 'total_bytes': 1024,
+        'free_bytes': 256, 'used_bytes': 768, 'used_pct': 75,
+    }
+
+
+@pytest.mark.parametrize('rows', [[], [{'total_space': 0, 'free_space': 0}],
+                                 [{'total_space': 10, 'free_space': 11}],
+                                 [{'total_space': 2**64-1, 'free_space': 2**64-1}]])
+def test_storage_capacity_rejects_unknown_or_invalid_values(monkeypatch, rows):
+    import backend.main as api
+    monkeypatch.setattr(api, 'query', lambda _: rows)
+    assert api.storage_capacity() == {'available': False, 'scope': 'clickhouse_data_filesystem'}
+
+
+def test_storage_capacity_degrades_if_clickhouse_unavailable(monkeypatch):
+    import backend.main as api
+
+    def unavailable(_):
+        raise HTTPException(503)
+
+    monkeypatch.setattr(api, 'query', unavailable)
+    assert not api.storage_capacity()['available']
+
+
+def test_telemetry_payload_sends_history_then_one_point(monkeypatch):
+    import backend.main as api
+
+    sample = {'ts': '2026-01-01T00:00:01+00:00', 'rx_bps': 12}
+    monkeypatch.setattr(api.network, 'snapshot', lambda interface: {
+        'available': True, 'interface': interface or 'eth0', 'interfaces': ['eth0'], 'points': [sample],
+    })
+    monkeypatch.setattr(api.resources, 'snapshot', lambda: {
+        'available': True, 'current': {'cpu_pct': 10}, 'points': [sample],
+    })
+    monkeypatch.setattr(api.storage_io, 'snapshot', lambda device: {
+        'available': True, 'device': device or 'sda', 'current': {'read_bps': 512}, 'points': [sample],
+    })
+
+    initial = api.telemetry_payload('', '', True)
+    assert initial['network']['points'] == [sample]
+    assert initial['resources']['current']['cpu_pct'] == 10
+    assert initial['storage']['current']['read_bps'] == 512
+
+    delta = api.telemetry_payload('eth0', 'sda', False)
+    assert delta['network']['point'] == sample
+    assert delta['resources']['point'] == sample
+    assert delta['storage']['point'] == sample
+    assert 'points' not in delta['network']
