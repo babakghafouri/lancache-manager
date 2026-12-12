@@ -80,6 +80,8 @@ asyncio.run(test())
 PY
 telemetry_pid=$!
 wait "$telemetry_pid" || { cat "$root/telemetry.out"; exit 1; }
+bash -n scripts/upgrade-frontend.sh
+COMPOSE_PROJECT_NAME="$project" bash scripts/upgrade-frontend.sh
 wait_count 3
 mv "$LANCACHE_LOG_DIR/access.log" "$LANCACHE_LOG_DIR/access.log.1"
 append MISS 77; chmod 644 "$LANCACHE_LOG_DIR/access.log"

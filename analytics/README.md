@@ -181,7 +181,23 @@ This optional stack lives in `analytics/` in lancache-manager. Run all setup and
 
 ### Live dashboard / کارت شبکه
 
-Dashboard در حالت Live نمودار HIT/MISS+ آخرین ۶۰ ثانیه را با نمونه‌های یک‌ثانیه‌ای به‌روزرسانی می‌کند؛ با خاموش کردن Live، نمودار بازه انتخابی را نشان می‌دهد. گزارش‌های تجمیعی در بازه‌های کوتاه هر ۵ ثانیه و بلند هر ۱۵ ثانیه پس از پایان درخواست قبلی تازه می‌شوند. کارت Network interface شمارنده‌های واقعی RX/TX میزبان را از `/proc/1/net/dev` (bind فقط‌خواندنی یک فایل، بدون privileged یا host network) می‌خواند؛ ۱۲۰ نمونه اخیر در حافظه backend نگهداری می‌شوند. در صورت عدم دسترسی، خطا نمایش داده می‌شود و داده ساختگی تولید نمی‌شود. در صورت نیاز `HOST_NET_DEV_FILE` را به مسیر فایل شمارنده میزبان تغییر دهید. نمودار NIC شامل تمام ترافیک اینترفیس است، نه فقط LanCache. برای ارتقا فقط backend و frontend را rebuild کنید؛ collector و داده‌ها دست‌نخورده می‌مانند.
+Dashboard در حالت Live نمودار HIT/MISS+ آخرین ۶۰ ثانیه را با نمونه‌های یک‌ثانیه‌ای به‌روزرسانی می‌کند؛ با خاموش کردن Live، نمودار بازه انتخابی را نشان می‌دهد. گزارش‌های تجمیعی در بازه‌های کوتاه هر ۵ ثانیه و بلند هر ۱۵ ثانیه پس از پایان درخواست قبلی تازه می‌شوند. کارت Network interface شمارنده‌های واقعی RX/TX میزبان را از `/host/proc/1/net/dev` می‌خواند؛ ریشه `/proc` میزبان یک‌بار به‌صورت read-only در `/host/proc` mount شده است، چون bind جداگانه فایل‌های pseudo در بعضی نسخه‌های Docker/runc قابل اتکا نیست. هیچ host-network یا privileged mode فعال نمی‌شود. ۱۲۰ نمونه اخیر در حافظه backend نگهداری می‌شوند. در صورت عدم دسترسی، خطا نمایش داده می‌شود و داده ساختگی تولید نمی‌شود. متغیر `HOST_NET_DEV_PATH` مسیر فایل شمارنده را تغییر می‌دهد. نمودار NIC شامل تمام ترافیک اینترفیس است، نه فقط LanCache.
+
+
+### ارتقای امن رابط کاربری بدون توقف جمع‌آورنده
+
+برای نسخه‌هایی که فقط Frontend تغییر کرده است، ابتدا CI همان SHA را در GitHub بررسی کنید و شاخه آزمایشی را fast-forward دریافت کنید:
+
+```bash
+git fetch origin feature/xcache-analytics-mikrodash
+git checkout feature/xcache-analytics-mikrodash
+git pull --ff-only origin feature/xcache-analytics-mikrodash
+cd analytics
+bash scripts/upgrade-frontend.sh --check
+bash scripts/upgrade-frontend.sh
+```
+
+اسکریپت ابتدا سلامت ClickHouse، Collector و Backend و پاسخ داشبورد را بررسی می‌کند؛ سپس فقط image سرویس `frontend` را build و همان سرویس را با `--no-deps` بازسازی می‌کند. در پایان شناسه کانتینرهای ClickHouse، Collector و Backend را با قبل مقایسه می‌کند و در صورت هر تغییر غیرمنتظره خطا می‌دهد. حالت `--check` فقط بررسی می‌کند و هیچ کانتینری را بازسازی نمی‌کند. این اسکریپت نه کد را pull می‌کند و نه سرویس LanCache را مدیریت می‌کند؛ هیچ volume، تاریخچه، SQLite state یا سیاست cache را حذف یا تغییر نمی‌دهد. برای تغییرات Backend از دستورالعمل جداگانه ارتقا استفاده کنید.
 
 ### Permission denied after a restrictive checkout
 
@@ -189,7 +205,7 @@ If `uvicorn` reports `PermissionError: /app/backend/main.py`, the checkout may h
 
 ### System resources
 
-Dashboard includes host CPU busy percentage (idle and I/O wait excluded), logical CPU count, RAM total/available/used (`MemTotal - MemAvailable`), swap, 1/5/15 minute load averages, uptime and 120 recent samples. Four read-only host `/proc` files are mounted individually. No Docker socket, host PID namespace, root privileges or ClickHouse query is needed. Missing counters are reported as unavailable; no swap is shown as not configured. Metrics refer to the Linux host/VM running Docker, not the physical hypervisor or an individual container. History is in memory and resets when backend restarts.
+Dashboard includes host CPU busy percentage (idle and I/O wait excluded), logical CPU count, RAM total/available/used (`MemTotal - MemAvailable`), swap, 1/5/15 minute load averages, uptime and 120 recent samples. The host `/proc` tree is mounted once, read-only, at `/host/proc`; the samplers read only the required CPU, memory, load, uptime, diskstats and host-network counters. Individual procfs pseudo-file bind mounts are intentionally avoided because they are unreliable on some Docker/runc hosts. No Docker socket, host PID namespace, root privileges or ClickHouse query is needed. Missing counters are reported as unavailable; no swap is shown as not configured. Metrics refer to the Linux host/VM running Docker, not the physical hypervisor or an individual container. History is in memory and resets when backend restarts.
 
 ### Live block device I/O
 
