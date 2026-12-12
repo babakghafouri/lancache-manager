@@ -57,3 +57,29 @@ def test_storage_capacity_degrades_if_clickhouse_unavailable(monkeypatch):
 
     monkeypatch.setattr(api, 'query', unavailable)
     assert not api.storage_capacity()['available']
+
+
+def test_telemetry_payload_sends_history_then_one_point(monkeypatch):
+    import backend.main as api
+
+    sample = {'ts': '2026-01-01T00:00:01+00:00', 'rx_bps': 12}
+    monkeypatch.setattr(api.network, 'snapshot', lambda interface: {
+        'available': True, 'interface': interface or 'eth0', 'interfaces': ['eth0'], 'points': [sample],
+    })
+    monkeypatch.setattr(api.resources, 'snapshot', lambda: {
+        'available': True, 'current': {'cpu_pct': 10}, 'points': [sample],
+    })
+    monkeypatch.setattr(api.storage_io, 'snapshot', lambda device: {
+        'available': True, 'device': device or 'sda', 'current': {'read_bps': 512}, 'points': [sample],
+    })
+
+    initial = api.telemetry_payload('', '', True)
+    assert initial['network']['points'] == [sample]
+    assert initial['resources']['current']['cpu_pct'] == 10
+    assert initial['storage']['current']['read_bps'] == 512
+
+    delta = api.telemetry_payload('eth0', 'sda', False)
+    assert delta['network']['point'] == sample
+    assert delta['resources']['point'] == sample
+    assert delta['storage']['point'] == sample
+    assert 'points' not in delta['network']
