@@ -49,8 +49,6 @@ function StorageTrend({title,points,readKey,format,active}){
  const series=readKey==='read_bps'?storageThroughputSeries:storageIopsSeries;
  return <div className="storage-trend" role="group" aria-label={title}><h3>{title}</h3><RealtimeChart points={points} series={series} format={format} windowSeconds={60} ariaLabel={title} active={active}/></div>;
 }
-const byteRate=v=>v==null?'—':scaled(v,['B/s','KB/s','MB/s','GB/s','TB/s']);
-const ioRate=v=>v==null?'—':n(v)+' IOPS';
 function CapacityMeter({label,data,loading,error}){
  return <div className="storage-capacity" role="group" aria-label={label}><h3>{label}</h3>
  {loading?<p role="status" className="dash-note">Checking filesystem capacity…</p>:error||!data?.available?<p role="status" className="dash-note">{data?.error||'Filesystem capacity unavailable.'}</p>:<>
@@ -118,7 +116,7 @@ const DeliveryRate=React.memo(function DeliveryRate(){
 });
 export function Dashboard({kpi,services,geo,users,params,live,auto,refresh,onNavigate}){
  const k=kpi.data||{};
- const requests=k.requests,other=requests==null?null:Math.max(0,requests-k.hit_requests-k.miss_requests),max=Math.max(1,...pts.map(p=>p.hit_bps+p.miss_bps+p.other_bps));
+ const requests=k.requests,other=requests==null?null:Math.max(0,requests-k.hit_requests-k.miss_requests);
  return <CacheTrafficProvider params={params} live={live} auto={auto} refresh={refresh}><DashboardLayout>
  <NetworkChart key="network"/>
  <CacheTrafficChart key="traffic" live={live}/>
