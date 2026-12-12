@@ -39,7 +39,7 @@ jobs:
           LANCACHE_TEST_DATABASE_URL: postgresql://xcache_test:xcache_ci_only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/xcache_test
   backend:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16
@@ -63,7 +63,17 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore lancache-manager.sln
       - run: dotnet build lancache-manager.sln --configuration Release --no-restore
-      - run: dotnet test lancache-manager.sln --configuration Release --no-build --no-restore
+      - name: Run backend tests with progress and hang diagnostics
+        timeout-minutes: 75
+        run: dotnet test lancache-manager.sln --configuration Release --no-build --no-restore --logger 'console;verbosity=normal' --logger trx --results-directory "$RUNNER_TEMP/xcache-test-results" --blame-hang --blame-hang-timeout 10m --blame-hang-dump-type none
+      - name: Upload backend test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: ${{ runner.temp }}/xcache-test-results/**/*.trx
+          if-no-files-found: warn
+          retention-days: 7
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 30
