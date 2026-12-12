@@ -40,7 +40,7 @@ const NetworkChart=React.memo(function NetworkChart(){
   <span className="au-rx">↓ RX {bps(last?.rx_bps)}</span><span className="au-tx">↑ TX {bps(last?.tx_bps)}</span>
  </div>}>
  {state.error?<p role="status" className="dash-note">{state.error}</p>:points.length<2?<p role="status" className="dash-note">Waiting for host network samples…</p>:<RealtimeChart points={points} series={networkSeries} format={bps} windowSeconds={60} ariaLabel="Network receive and transmit rates" active={state.connection==='connected'||state.connection==='polling'}/>}
- <p className="dash-note">Host Linux interface counters · 1s samples · last 120 samples · includes all traffic on selected interface.</p>
+ <p className="dash-note">Host Linux interface counters · 1s samples · last 120 samples · independent of the selected HTTP analytics range.</p>
  </DashCard>;
 });
 const byteRate=v=>v==null?'—':scaled(v,['B/s','KB/s','MB/s','GB/s','TB/s']);
@@ -80,7 +80,7 @@ const StorageIO=React.memo(function StorageIO(){
     <StorageTrend title="Operations per second" points={points} readKey="read_iops" format={ioRate} active={state.connection==='connected'||state.connection==='polling'}/>
    </div>}
   </>}
-  <p className="dash-note">Linux disk counters for the selected device only. Disks and their partitions are not added together.</p>
+  <p className="dash-note">Linux disk counters for the selected device only. Disks and their partitions are not added together. This live 120-sample view is independent of the selected HTTP analytics range.</p>
  </DashCard>;
 });
 const gib=v=>v==null?'—':n(v/1073741824)+' GiB';
@@ -93,18 +93,18 @@ const SystemResources=React.memo(function SystemResources(){
  <div className="gauge-row"><Gauge label="CPU" value={c.cpu_pct} color={color(c.cpu_pct)}/><Gauge label="RAM" value={c.ram_pct} color={color(c.ram_pct)}/><Gauge label="SWAP" value={c.swap_pct} color={color(c.swap_pct)}/></div>
  <div className="resource-meta"><div><small>Logical CPUs</small><strong>{n(c.logical_cpus)}</strong></div><div><small>RAM used / total</small><strong>{gib(c.ram_used_bytes)} / {gib(c.ram_total_bytes)}</strong></div><div><small>Swap used / total</small><strong>{c.swap_total_bytes===0?'Not configured':gib(c.swap_used_bytes)+' / '+gib(c.swap_total_bytes)}</strong></div><div><small>Uptime</small><strong>{uptime(c.uptime_seconds)}</strong></div><div><small>Load average (1 / 5 / 15m)</small><strong>{[c.load_1,c.load_5,c.load_15].map(n).join(' / ')}</strong></div></div>
  {points.length<2?<p role="status" className="dash-note">Waiting for host samples…</p>:<RealtimeChart className="resource-chart" points={points} series={resourceSeries} format={pc} windowSeconds={120} ariaLabel="CPU RAM and swap utilization" active={state.connection==='connected'||state.connection==='polling'}/>}
- <p className="dash-note">CPU excludes idle and I/O wait; RAM used = total − available. Last 120 samples.</p></>}
+ <p className="dash-note">CPU excludes idle and I/O wait; RAM used = total − available. Last 120 live samples, independent of the selected HTTP analytics range.</p></>}
  </DashCard>;
 });
 const CacheTrafficContext=createContext(null);
-function CacheTrafficProvider({children,params,live,auto,refresh}){
- const state=useData('timeseries',live?{period:'1m'}:params,refresh,true,live&&auto?1000:0);
+function CacheTrafficProvider({children,params,poll,refresh}){
+ const state=useData('timeseries',params,refresh,true,poll);
  return <CacheTrafficContext.Provider value={state}>{children}</CacheTrafficContext.Provider>;
 }
 const useCacheTraffic=()=>useContext(CacheTrafficContext)||{data:null,error:'',loading:true};
 const CacheTrafficChart=React.memo(function CacheTrafficChart({live}){
  const state=useCacheTraffic(),points=state.data?.points||[],last=points[points.length-1],seconds=live?60:Math.max(60,points.length*(state.data?.bucket_seconds||1));
- return <DashCard title={live?'Cache traffic · Live 60s':'Cache traffic · selected range'} kind="dash-traffic" extra={<div className="dash-legend"><span className="au-tx">● HIT {bps(last?.hit_bps)}</span><span className="au-rx">● MISS+ {bps(last?.miss_bps)}</span><span className="dash-other">● OTHER {bps(last?.other_bps)}</span></div>}>
+ return <DashCard title={live?'Cache traffic · Live selected range':'Cache traffic · selected range'} kind="dash-traffic" extra={<div className="dash-legend"><span className="au-tx">● HIT {bps(last?.hit_bps)}</span><span className="au-rx">● MISS+ {bps(last?.miss_bps)}</span><span className="dash-other">● OTHER {bps(last?.other_bps)}</span></div>}>
  <Feedback state={state}>{points.length<2?<p role="status" className="dash-note">Waiting for traffic samples…</p>:<RealtimeChart points={points} series={cacheSeries} format={bps} windowSeconds={seconds} ariaLabel="Cache traffic split into HIT, MISS and other" active={live&&!state.error}/>}</Feedback>
  </DashCard>;
 });
@@ -114,10 +114,10 @@ const DeliveryRate=React.memo(function DeliveryRate(){
   { [['HIT',last?.hit_bps,'var(--accent-tx)'],['MISS+',last?.miss_bps,'var(--accent-rx)']].map(([label,v,color])=><div className="dash-meter" key={label}><span>{label}</span><div className="dash-meter-track"><div style={{height:clamp(100*(v||0)/max)+'%',background:color}}/></div><strong>{bps(v)}</strong></div>)}
  </div><p className="dash-note">Last completed bucket / observed peak, not link capacity.</p></Feedback></DashCard>;
 });
-export function Dashboard({kpi,services,geo,users,params,live,auto,refresh,onNavigate}){
+export function Dashboard({kpi,services,geo,users,params,live,auto,poll,refresh,onNavigate}){
  const k=kpi.data||{};
  const requests=k.requests,other=requests==null?null:Math.max(0,requests-k.hit_requests-k.miss_requests);
- return <CacheTrafficProvider params={params} live={live} auto={auto} refresh={refresh}><DashboardLayout>
+ return <CacheTrafficProvider params={params} poll={poll} refresh={refresh}><DashboardLayout>
  <NetworkChart key="network"/>
  <CacheTrafficChart key="traffic" live={live}/>
  <DeliveryRate key="delivery"/>
