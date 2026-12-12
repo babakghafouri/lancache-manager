@@ -34,7 +34,7 @@ def parse_diskstats(text):
 
 
 class StorageSampler:
-    def __init__(self, path="/host/resources/diskstats"):
+    def __init__(self, path="/host/proc/diskstats"):
         self.path = Path(path)
         self.lock = Lock()
         self.previous = {}
