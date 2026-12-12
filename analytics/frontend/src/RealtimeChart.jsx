@@ -55,7 +55,7 @@ function paint(chart,series,format){
  chart.options.plugins.tooltip.titleColor=css('--text-main','#e2e8f0');chart.options.plugins.tooltip.bodyColor=css('--text-main','#e2e8f0');chart.options.scales.y.ticks.callback=format;
 }
 export function RealtimeChart({points=[],series,format,windowSeconds=60,ariaLabel,active=true,className=''}){
- const canvasRef=useRef(null),chartRef=useRef(null),clockRef=useRef({serverOffset:0,lastSampleTs:0,yMax:1,rightBuffer:1000,points:[]});
+ const canvasRef=useRef(null),chartRef=useRef(null),clockRef=useRef({serverOffset:0,lastSampleTs:0,yMax:1,targetYMax:1,rightBuffer:1000,targetRightBuffer:1000,points:[]});
  useEffect(()=>{
   if(!canvasRef.current)return;const now=Date.now();
   const chart=new Chart(canvasRef.current,{type:'line',plugins:[staticTicks],data:{datasets:series.map(spec=>({label:spec.label,data:[],borderWidth:1.5,tension:.3,pointRadius:0,pointHoverRadius:3,fill:true,spanGaps:false}))},
@@ -70,11 +70,18 @@ export function RealtimeChart({points=[],series,format,windowSeconds=60,ariaLabe
  useEffect(()=>{
   const chart=chartRef.current;if(!chart)return;
   const normalized=(Array.isArray(points)?points:[]).map(point=>{const x=Date.parse(point.ts??point.timestamp);if(!Number.isFinite(x))return null;const item={x};for(const spec of series){const value=point[spec.key],v=value==null?null:Number(value);item[spec.key]=v!=null&&Number.isFinite(v)?v:null;}return item;}).filter(Boolean);
-  const clock=clockRef.current;clock.points=normalized;const last=normalized[normalized.length-1];
-  if(last){const raw=last.x-Date.now();clock.serverOffset=clock.serverOffset?clock.serverOffset+(raw-clock.serverOffset)*.1:raw;clock.lastSampleTs=last.x;}else{clock.serverOffset=0;clock.lastSampleTs=0;clock.rightBuffer=1000;}
+  const clock=clockRef.current,hadPreviousSample=clock.lastSampleTs>0;clock.points=normalized;const last=normalized[normalized.length-1];
+  if(last){
+   const raw=last.x-Date.now();clock.serverOffset=clock.serverOffset?clock.serverOffset+(raw-clock.serverOffset)*.1:raw;clock.lastSampleTs=last.x;
+   clock.targetRightBuffer=rightBufferFor(normalized);
+   let max=0;for(const point of normalized)for(const spec of series){const value=point[spec.key];if(typeof value==='number'&&value>max)max=value;}
+   clock.targetYMax=max||1;
+   if(!hadPreviousSample){clock.yMax=clock.targetYMax;clock.rightBuffer=clock.targetRightBuffer;}
+  }else{
+   clock.serverOffset=0;clock.lastSampleTs=0;clock.rightBuffer=1000;clock.targetRightBuffer=1000;clock.yMax=1;clock.targetYMax=1;
+  }
   chart.data.datasets.forEach((ds,i)=>{const key=series[i].key;ds.data=normalized.map(p=>({x:p.x,y:p[key]}));});
-  let max=0;for(const p of normalized)for(const spec of series){const v=p[spec.key];if(typeof v==='number'&&v>max)max=v;}
-  clock.yMax=max||1;clock.rightBuffer=rightBufferFor(normalized);const anchor=Date.now()+clock.serverOffset;
+  const anchor=Date.now()+clock.serverOffset;
   chart.options.scales.x.min=anchor-windowSeconds*1000-clock.rightBuffer;chart.options.scales.x.max=anchor-clock.rightBuffer;chart.options.scales.y.max=clock.yMax;chart.update('none');
  },[points,series,format,windowSeconds]);
  const hasSamples=Array.isArray(points)&&points.length>=2;
@@ -84,12 +91,12 @@ export function RealtimeChart({points=[],series,format,windowSeconds=60,ariaLabe
    const chart=chartRef.current,clock=clockRef.current;
    if(!chart||!clock.lastSampleTs||timestamp-lastTick<33)return;
    const elapsed=lastTick?Math.min(timestamp-lastTick,1000):33;lastTick=timestamp;
-   const now=Date.now(),anchor=now+clock.serverOffset,target=rightBufferFor(clock.points),budget=elapsed*.25,delta=target-clock.rightBuffer;
+   const now=Date.now(),anchor=now+clock.serverOffset,target=clock.targetRightBuffer,budget=elapsed*.25,delta=target-clock.rightBuffer;
    clock.rightBuffer+=Math.abs(delta)<=budget?delta:Math.sign(delta)*budget;
    const left=anchor-windowSeconds*1000-clock.rightBuffer;
-   for(const ds of chart.data.datasets)while(ds.data.length&&ds.data[0].x<left-3000)ds.data.shift();
-   let max=0;for(const ds of chart.data.datasets)for(const p of ds.data)if(typeof p.y==='number'&&p.y>max)max=p.y;
-   clock.yMax+=(Math.max(1,max)-clock.yMax)*.08;
+   let removed=false;for(const ds of chart.data.datasets)while(ds.data.length&&ds.data[0].x<left-3000){ds.data.shift();removed=true;}
+   if(removed){let max=0;for(const ds of chart.data.datasets)for(const p of ds.data)if(typeof p.y==='number'&&p.y>max)max=p;clock.targetYMax=max||1;}
+   clock.yMax+=(clock.targetYMax-clock.yMax)*.08;
    chart.options.scales.x.min=left;chart.options.scales.x.max=anchor-clock.rightBuffer;chart.options.scales.y.max=clock.yMax;
    chart.update('none');
   };

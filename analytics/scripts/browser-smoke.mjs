@@ -8,6 +8,11 @@ const dir=process.env.XCACHE_SCREENSHOT_DIR;
 try {
  const ctx=await browser.newContext({viewport:{width:2048,height:900},httpCredentials:{username:process.env.DASHBOARD_USER,password:process.env.DASHBOARD_PASSWORD}});
  const page=await ctx.newPage(),errors=[];
+ await page.addInitScript(()=>{
+  let count=0;const native=window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=callback=>{count++;return native(callback);};
+  Object.defineProperty(window,'__xcacheRafCount',{get:()=>count});
+ });
  page.on('pageerror',e=>errors.push(e.message));
  const go=async name=>{await page.getByTitle('Open navigation').click();await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name,exact:true}).click()};
  const shot=async name=>{if(dir){await mkdir(dir,{recursive:true});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:dir+'/'+name+'.png',fullPage:true})}};
@@ -52,6 +57,10 @@ try {
  await page.locator('.dash-resources .resource-chart canvas').waitFor();
  await page.locator('.dash-resources .resource-meta').getByText('RAM used / total').waitFor();
  assert.ok(telemetryConnections>=3,'network, storage and resource telemetry must share the live socket');
+ const rafStart=await page.evaluate(()=>window.__xcacheRafCount);
+ await page.waitForTimeout(1000);
+ const rafDelta=await page.evaluate(start=>window.__xcacheRafCount-start,rafStart);
+ assert.ok(rafDelta>10&&rafDelta<180,'visible charts should use one shared animation loop; observed '+rafDelta+' RAF registrations in 1s');
  assert.equal(await page.locator('.gauge-arc-svg').count(),6);
  await page.getByRole('meter',{name:'LanCache cache filesystem used'}).waitFor();
  assert.equal(await page.getByRole('meter',{name:'LanCache cache filesystem used'}).getAttribute('aria-valuenow'),'80');
@@ -130,6 +139,10 @@ try {
  await shot('live-light');
  await page.setViewportSize({width:390,height:844});await fits();await shot('live-mobile');
  await go('Apps Usage');
+ const idleRafStart=await page.evaluate(()=>window.__xcacheRafCount);
+ await page.waitForTimeout(500);
+ const idleRafDelta=await page.evaluate(start=>window.__xcacheRafCount-start,idleRafStart);
+ assert.ok(idleRafDelta<10,'live chart animation must stop after leaving the dashboard; observed '+idleRafDelta+' RAF registrations in 500ms');
  await page.locator('.au-tile').waitFor();
  assert.deepEqual(errors,[]);
  console.log('PASS: Chromium dashboard, Apps Usage, clients, geography, live WebSocket connection, search, categories, sessions, theme, mobile and navigation.');
