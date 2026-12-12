@@ -79,34 +79,11 @@ services:
         target: /host/cache-capacity
         read_only: true
         bind: {create_host_path: false}
+      # Mount the procfs root once: individual procfs pseudo-files are not reliable bind-mount sources.
+      # Read-only access is sufficient for the host resource samplers.
       - type: bind
-        source: ${HOST_NET_DEV_FILE:-/proc/net/dev}
-        target: /host/net/dev
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: /proc/stat
-        target: /host/resources/stat
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: /proc/meminfo
-        target: /host/resources/meminfo
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: /proc/loadavg
-        target: /host/resources/loadavg
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: /proc/uptime
-        target: /host/resources/uptime
-        read_only: true
-        bind: {create_host_path: false}
-      - type: bind
-        source: /proc/diskstats
-        target: /host/resources/diskstats
+        source: /proc
+        target: /host/proc
         read_only: true
         bind: {create_host_path: false}
     networks: [data, web]
