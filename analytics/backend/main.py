@@ -245,3 +245,39 @@ async def live(ws:WebSocket):
     except Exception:
         try: await ws.close(code=1011)
         except RuntimeError: pass
+
+
+def telemetry_payload(interface='', device='', include_history=True):
+    """Return one initial history frame or a compact one-second telemetry delta."""
+    snapshots = {
+        'network': network.snapshot(interface),
+        'resources': resources.snapshot(),
+        'storage': storage_io.snapshot(device),
+    }
+    if include_history:
+        return snapshots
+    compact = {}
+    for name, snapshot in snapshots.items():
+        points = snapshot.pop('points', [])
+        compact[name] = {**snapshot, 'point': points[-1] if points else None}
+    return compact
+
+
+@app.websocket('/api/telemetry')
+async def telemetry(ws: WebSocket):
+    origin = ws.headers.get('origin', '')
+    host = ws.headers.get('host', '')
+    if not origin or urlsplit(origin).scheme not in ('http', 'https') or urlsplit(origin).netloc.lower() != host.lower():
+        await ws.close(code=1008)
+        return
+    interface = ws.query_params.get('interface', '')[:128]
+    device = ws.query_params.get('device', '')[:128]
+    await ws.accept()
+    from fastapi.encoders import jsonable_encoder
+    try:
+        await ws.send_json(jsonable_encoder({'type': 'ready', **telemetry_payload(interface, device, True)}))
+        while True:
+            await asyncio.sleep(1)
+            await ws.send_json(jsonable_encoder({'type': 'sample', **telemetry_payload(interface, device, False)}))
+    except (WebSocketDisconnect, RuntimeError):
+        pass
