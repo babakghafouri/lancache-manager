@@ -34,7 +34,7 @@ def parse_memory(text):
             'swap_used_bytes':swap-swap_free,'swap_pct':100*(swap-swap_free)/swap if swap else None}
 
 class ResourceSampler:
-    def __init__(self,root='/host/resources'):
+    def __init__(self,root='/host/proc'):
         self.root=Path(root)
         self.lock=Lock()
         self.previous=None
