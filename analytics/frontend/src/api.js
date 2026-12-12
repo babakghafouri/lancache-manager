@@ -8,3 +8,8 @@ export function liveURL(params) {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
     return (location.protocol === 'https:' ? 'wss:' : 'ws:')+'//'+location.host+'/api/live?'+q;
 }
+
+export function telemetryURL(params = {}) {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
+    return (location.protocol === 'https:' ? 'wss:' : 'ws:')+'//'+location.host+'/api/telemetry?'+q;
+}
