@@ -80,7 +80,7 @@ services:
         read_only: true
         bind: {create_host_path: false}
       - type: bind
-        source: ${HOST_NET_DEV_FILE:-/proc/1/net/dev}
+        source: ${HOST_NET_DEV_FILE:-/proc/net/dev}
         target: /host/net/dev
         read_only: true
         bind: {create_host_path: false}
