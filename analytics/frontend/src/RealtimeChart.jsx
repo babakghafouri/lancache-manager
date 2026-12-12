@@ -1,6 +1,30 @@
 import React,{useEffect,useRef} from 'react';
 import {Chart,LineController,LineElement,PointElement,LinearScale,Tooltip,Filler} from 'chart.js';
 Chart.register(LineController,LineElement,PointElement,LinearScale,Tooltip,Filler);
+const animationSubscribers=new Set();
+let animationFrame=0;
+function runAnimationFrame(timestamp){
+ animationFrame=0;
+ if(document.hidden)return;
+ for(const draw of animationSubscribers)draw(timestamp);
+ if(animationSubscribers.size&&!document.hidden)animationFrame=requestAnimationFrame(runAnimationFrame);
+}
+function scheduleAnimationFrame(){
+ if(document.hidden||animationFrame||!animationSubscribers.size)return;
+ animationFrame=requestAnimationFrame(runAnimationFrame);
+}
+function handleVisibilityChange(){
+ if(document.hidden){if(animationFrame)cancelAnimationFrame(animationFrame);animationFrame=0;}
+ else scheduleAnimationFrame();
+}
+document.addEventListener('visibilitychange',handleVisibilityChange);
+function subscribeAnimationFrame(draw){
+ animationSubscribers.add(draw);scheduleAnimationFrame();
+ return ()=>{
+  animationSubscribers.delete(draw);
+  if(!animationSubscribers.size&&animationFrame){cancelAnimationFrame(animationFrame);animationFrame=0;}
+ };
+}
 const css=(name,fallback='')=>getComputedStyle(document.documentElement).getPropertyValue(name).trim()||fallback;
 function alpha(color,opacity){
  const hex=color.match(/^#([\da-f]{3}|[\da-f]{6})$/i);
@@ -47,24 +71,40 @@ export function RealtimeChart({points=[],series,format,windowSeconds=60,ariaLabe
   const chart=chartRef.current;if(!chart)return;
   const normalized=(Array.isArray(points)?points:[]).map(point=>{const x=Date.parse(point.ts??point.timestamp);if(!Number.isFinite(x))return null;const item={x};for(const spec of series){const value=point[spec.key],v=value==null?null:Number(value);item[spec.key]=v!=null&&Number.isFinite(v)?v:null;}return item;}).filter(Boolean);
   const clock=clockRef.current;clock.points=normalized;const last=normalized[normalized.length-1];
-  if(last){const raw=last.x-Date.now();clock.serverOffset=clock.serverOffset?clock.serverOffset+(raw-clock.serverOffset)*.1:raw;clock.lastSampleTs=last.x;}
+  if(last){const raw=last.x-Date.now();clock.serverOffset=clock.serverOffset?clock.serverOffset+(raw-clock.serverOffset)*.1:raw;clock.lastSampleTs=last.x;}else{clock.serverOffset=0;clock.lastSampleTs=0;clock.rightBuffer=1000;}
   chart.data.datasets.forEach((ds,i)=>{const key=series[i].key;ds.data=normalized.map(p=>({x:p.x,y:p[key]}));});
   let max=0;for(const p of normalized)for(const spec of series){const v=p[spec.key];if(typeof v==='number'&&v>max)max=v;}
   clock.yMax=max||1;clock.rightBuffer=rightBufferFor(normalized);const anchor=Date.now()+clock.serverOffset;
   chart.options.scales.x.min=anchor-windowSeconds*1000-clock.rightBuffer;chart.options.scales.x.max=anchor-clock.rightBuffer;chart.options.scales.y.max=clock.yMax;chart.update('none');
  },[points,series,format,windowSeconds]);
+ const hasSamples=Array.isArray(points)&&points.length>=2;
  useEffect(()=>{
-  let frame=0,lastTick=0;const stop=()=>{if(frame)cancelAnimationFrame(frame);frame=0};
-  const tick=()=>{frame=0;const chart=chartRef.current;if(document.hidden||!chart)return;const now=Date.now();
-   if(clockRef.current.lastSampleTs&&now-lastTick>=33){const elapsed=lastTick?Math.min(now-lastTick,1000):33;lastTick=now;const clock=clockRef.current,anchor=now+clock.serverOffset,target=rightBufferFor(clock.points),budget=elapsed*.25,delta=target-clock.rightBuffer;clock.rightBuffer+=Math.abs(delta)<=budget?delta:Math.sign(delta)*budget;const left=anchor-windowSeconds*1000-clock.rightBuffer;
-    for(const ds of chart.data.datasets)while(ds.data.length&&ds.data[0].x<left-3000)ds.data.shift();
-    let max=0;for(const ds of chart.data.datasets)for(const p of ds.data)if(typeof p.y==='number'&&p.y>max)max=p.y;
-    clock.yMax+=(Math.max(1,max)-clock.yMax)*.08;chart.options.scales.x.min=left;chart.options.scales.x.max=anchor-clock.rightBuffer;chart.options.scales.y.max=clock.yMax;chart.update('none');}
-   frame=requestAnimationFrame(tick);
+  let lastTick=0,visible=true,unsubscribe=null,observer=null;
+  const draw=timestamp=>{
+   const chart=chartRef.current,clock=clockRef.current;
+   if(!chart||!clock.lastSampleTs||timestamp-lastTick<33)return;
+   const elapsed=lastTick?Math.min(timestamp-lastTick,1000):33;lastTick=timestamp;
+   const now=Date.now(),anchor=now+clock.serverOffset,target=rightBufferFor(clock.points),budget=elapsed*.25,delta=target-clock.rightBuffer;
+   clock.rightBuffer+=Math.abs(delta)<=budget?delta:Math.sign(delta)*budget;
+   const left=anchor-windowSeconds*1000-clock.rightBuffer;
+   for(const ds of chart.data.datasets)while(ds.data.length&&ds.data[0].x<left-3000)ds.data.shift();
+   let max=0;for(const ds of chart.data.datasets)for(const p of ds.data)if(typeof p.y==='number'&&p.y>max)max=p.y;
+   clock.yMax+=(Math.max(1,max)-clock.yMax)*.08;
+   chart.options.scales.x.min=left;chart.options.scales.x.max=anchor-clock.rightBuffer;chart.options.scales.y.max=clock.yMax;
+   chart.update('none');
   };
-  const start=()=>{if(active&&!document.hidden&&!frame){lastTick=0;frame=requestAnimationFrame(tick)}};
-  const visibility=()=>{if(document.hidden)stop();else{chartRef.current?.update('none');start()}};
-  document.addEventListener('visibilitychange',visibility);start();return ()=>{stop();document.removeEventListener('visibilitychange',visibility)};
- },[active,windowSeconds]);
+  const sync=()=>{
+   if(active&&hasSamples&&visible&&!document.hidden){if(!unsubscribe)unsubscribe=subscribeAnimationFrame(draw);}
+   else{unsubscribe?.();unsubscribe=null;lastTick=0;}
+  };
+  const target=canvasRef.current?.parentElement||canvasRef.current;
+  if(typeof IntersectionObserver!=='undefined'&&target){
+   visible=false;
+   observer=new IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);sync();},{rootMargin:'160px'});
+   observer.observe(target);
+  }
+  sync();
+  return ()=>{observer?.disconnect();unsubscribe?.()};
+ },[active,hasSamples,windowSeconds]);
  return <div className={'dash-chart realtime-chart '+className}><canvas ref={canvasRef} role="img" aria-label={ariaLabel}/></div>;
 }
