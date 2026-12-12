@@ -144,6 +144,22 @@ try {
  const idleRafDelta=await page.evaluate(start=>window.__xcacheRafCount-start,idleRafStart);
  assert.ok(idleRafDelta<10,'live chart animation must stop after leaving the dashboard; observed '+idleRafDelta+' RAF registrations in 500ms');
  await page.locator('.au-tile').waitFor();
+
+ // Simulate an outer reverse proxy that blocks the telemetry WebSocket while REST remains available.
+ const fallbackPage=await ctx.newPage(),fallbackErrors=[];
+ let fallbackRequests=0;
+ fallbackPage.on('pageerror',e=>fallbackErrors.push(e.message));
+ fallbackPage.on('request',r=>{if(/\\/api\\/(network|resources|storage-io)(?:\\?|$)/.test(r.url()))fallbackRequests++});
+ await fallbackPage.routeWebSocket('**/api/telemetry*',ws=>ws.close({code:1011,reason:'simulated proxy WebSocket failure'}));
+ await fallbackPage.goto(base);
+ await fallbackPage.locator('.dash-network canvas').waitFor();
+ await fallbackPage.locator('.dash-storage canvas').first().waitFor();
+ await fallbackPage.locator('.dash-resources .resource-chart canvas').waitFor();
+ await fallbackPage.locator('.dash-network .dash-legend').getByText('REST fallback · 2s').waitFor({timeout:15000});
+ assert.ok(fallbackRequests>=3,'network, resource and storage REST fallback requests should run');
+ assert.deepEqual(fallbackErrors,[]);
+ await fallbackPage.close();
+
  assert.deepEqual(errors,[]);
- console.log('PASS: Chromium dashboard, Apps Usage, clients, geography, live WebSocket connection, search, categories, sessions, theme, mobile and navigation.');
+ console.log('PASS: Chromium dashboard, Apps Usage, clients, geography, live WebSocket, REST telemetry fallback, search, categories, sessions, theme, mobile and navigation.');
 }finally{await browser.close()}
