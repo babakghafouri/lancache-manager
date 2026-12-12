@@ -19,7 +19,6 @@ const n=v=>v==null?'—':en.format(v);
 const scaled=(v,units)=>{if(v==null)return '—';let i=0;while(v>=1000&&i<units.length-1){v/=1000;i++}return n(v)+' '+units[i]};
 const b=v=>scaled(v,['B','KB','MB','GB','TB','PB']),bps=v=>scaled(v,['bps','Kbps','Mbps','Gbps','Tbps']);
 const pc=v=>v==null?'—':n(v)+'%';
-const time=v=>new Date(v).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
 const clamp=v=>Math.max(0,Math.min(100,v||0));
 function DashCard({title,extra,children,kind=''}){return <section className={'md-card dash-card '+kind}><header className="md-card-header"><h2 className="card-title">{title}</h2>{extra}</header><div className="md-card-body">{children}</div></section>}
 function BarLine({label,value,total,color}){return <div className="proto-bar-row"><span className="proto-label">{label}</span><span className="proto-track"><span className="proto-fill" style={{width:clamp(total?100*value/total:0)+'%',background:color}}/></span><span className="dash-num">{n(value)}</span></div>}
@@ -51,21 +50,7 @@ function StorageTrend({title,points,readKey,format,active}){
  return <div className="storage-trend" role="group" aria-label={title}><h3>{title}</h3><RealtimeChart points={points} series={series} format={format} windowSeconds={60} ariaLabel={title} active={active}/></div>;
 }
 const byteRate=v=>v==null?'—':scaled(v,['B/s','KB/s','MB/s','GB/s','TB/s']);
-const storageTime=v=>time(typeof v==='number'&&v<1e12?v*1000:v);
 const ioRate=v=>v==null?'—':n(v)+' IOPS';
-function StorageTrend({title,points,readKey,writeKey,format}){
- return <div className="storage-trend" role="group" aria-label={title}>
-  <h3>{title}</h3>
-  <div className="dash-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={points} margin={{top:5,right:10,bottom:0,left:0}}>
-   <CartesianGrid stroke="var(--border)" strokeOpacity={.3} vertical={false}/>
-   <XAxis dataKey="timestamp" tickFormatter={storageTime} tick={{fontSize:9}} minTickGap={45}/>
-   <YAxis tickFormatter={format} tick={{fontSize:9}} width={75}/>
-   <Tooltip contentStyle={tooltip} labelFormatter={storageTime} formatter={format}/>
-   <Area type="linear" dataKey={readKey} name="Read" stroke="var(--accent-rx)" fill="var(--accent-rx)" fillOpacity={.09} isAnimationActive={false} connectNulls={false}/>
-   <Area type="linear" dataKey={writeKey} name="Write" stroke="var(--accent-tx)" fill="var(--accent-tx)" fillOpacity={.09} isAnimationActive={false} connectNulls={false}/>
-  </AreaChart></ResponsiveContainer></div>
- </div>;
-}
 function CapacityMeter({label,data,loading,error}){
  return <div className="storage-capacity" role="group" aria-label={label}><h3>{label}</h3>
  {loading?<p role="status" className="dash-note">Checking filesystem capacity…</p>:error||!data?.available?<p role="status" className="dash-note">{data?.error||'Filesystem capacity unavailable.'}</p>:<>
