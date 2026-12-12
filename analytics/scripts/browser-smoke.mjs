@@ -149,7 +149,7 @@ try {
  const fallbackPage=await ctx.newPage(),fallbackErrors=[];
  let fallbackRequests=0;
  fallbackPage.on('pageerror',e=>fallbackErrors.push(e.message));
- fallbackPage.on('request',r=>{if(/\\/api\\/(network|resources|storage-io)(?:\\?|$)/.test(r.url()))fallbackRequests++});
+ fallbackPage.on('request',r=>{const url=r.url();if(url.includes('/api/network')||url.includes('/api/resources')||url.includes('/api/storage-io'))fallbackRequests++});
  await fallbackPage.routeWebSocket('**/api/telemetry*',ws=>ws.close({code:1011,reason:'simulated proxy WebSocket failure'}));
  await fallbackPage.goto(base);
  await fallbackPage.locator('.dash-network canvas').waitFor();
