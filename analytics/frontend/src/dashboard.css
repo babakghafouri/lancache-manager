@@ -33,3 +33,8 @@
 @container(max-width:500px){.storage-charts{grid-template-columns:minmax(0,1fr)}.dash-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.layout-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.layout-item{grid-column:span 1}.layout-item:is([data-span="8"],[data-span="10"],[data-span="12"]){grid-column:1/-1}}
 @media(max-width:600px){.layout-grid{grid-template-columns:minmax(0,1fr)}.layout-item{grid-column:1/-1}.layout-item>.dash-traffic,.layout-item>.dash-bandwidth{min-height:0}}
+
+/* Canvas-backed live charts. */
+.realtime-chart{position:relative;min-width:0;overflow:hidden}
+.realtime-chart canvas{display:block;width:100%!important;height:100%!important}
+.dash-resources .resource-chart{height:130px;min-width:0}
