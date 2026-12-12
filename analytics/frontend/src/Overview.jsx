@@ -103,7 +103,7 @@ function CacheTrafficProvider({children,params,poll,refresh}){
 }
 const useCacheTraffic=()=>useContext(CacheTrafficContext)||{data:null,error:'',loading:true};
 const CacheTrafficChart=React.memo(function CacheTrafficChart({live}){
- const state=useCacheTraffic(),points=state.data?.points||[],last=points[points.length-1],seconds=live?60:Math.max(60,points.length*(state.data?.bucket_seconds||1));
+ const state=useCacheTraffic(),points=state.data?.points||[],last=points[points.length-1],seconds=Math.max(60,points.length*(state.data?.bucket_seconds||1));
  return <DashCard title={live?'Cache traffic · Live selected range':'Cache traffic · selected range'} kind="dash-traffic" extra={<div className="dash-legend"><span className="au-tx">● HIT {bps(last?.hit_bps)}</span><span className="au-rx">● MISS+ {bps(last?.miss_bps)}</span><span className="dash-other">● OTHER {bps(last?.other_bps)}</span></div>}>
  <Feedback state={state}>{points.length<2?<p role="status" className="dash-note">Waiting for traffic samples…</p>:<RealtimeChart points={points} series={cacheSeries} format={bps} windowSeconds={seconds} ariaLabel="Cache traffic split into HIT, MISS and other" active={live&&!state.error}/>}</Feedback>
  </DashCard>;
