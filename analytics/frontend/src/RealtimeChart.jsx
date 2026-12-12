@@ -38,7 +38,7 @@ export function RealtimeChart({points=[],series,format,windowSeconds=60,ariaLabe
    options:{responsive:true,maintainAspectRatio:false,devicePixelRatio:Math.min(window.devicePixelRatio||1,1.5),animation:false,interaction:{mode:'index',intersect:false},
     plugins:{legend:{display:false},tooltip:{borderWidth:1,titleFont:{family:'JetBrains Mono, monospace',size:10},bodyFont:{family:'JetBrains Mono, monospace',size:10},callbacks:{title:items=>items.length?timeLabel(items[0].parsed.x):'',label:item=>' '+item.dataset.label+': '+format(item.parsed.y)}}},
     scales:{x:{type:'linear',display:true,min:now-windowSeconds*1000-1000,max:now-1000,grid:{display:false},border:{display:false},ticks:{display:false},afterFit:s=>{s.height=26}},
-     y:{beginAtZero:true,max:1,grid:{},ticks:{font:{family:'JetBrains Mono, monospace',size:10},callback:format}}}});
+     y:{beginAtZero:true,max:1,grid:{},ticks:{font:{family:'JetBrains Mono, monospace',size:10},callback:format}}}}});
   chartRef.current=chart;paint(chart,series,format);
   const observer=new MutationObserver(()=>{paint(chart,series,format);chart.update('none')});observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
   return ()=>{observer.disconnect();chart.destroy();chartRef.current=null};
