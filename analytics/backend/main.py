@@ -268,6 +268,7 @@ async def telemetry(ws: WebSocket):
     origin = ws.headers.get('origin', '')
     host = ws.headers.get('host', '')
     if not origin or urlsplit(origin).scheme not in ('http', 'https') or urlsplit(origin).netloc.lower() != host.lower():
+        LOG.warning('Rejected telemetry WebSocket Origin: origin=%r host=%r', origin, host)
         await ws.close(code=1008)
         return
     interface = ws.query_params.get('interface', '')[:128]
