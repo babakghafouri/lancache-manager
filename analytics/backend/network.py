@@ -30,7 +30,7 @@ def preferred(counters):
 
 class NetworkSampler:
     def __init__(self,path=None):
-        self.path=path or os.getenv('HOST_NET_DEV_PATH','/host/net/dev')
+        self.path=path or os.getenv('HOST_NET_DEV_PATH','/host/proc/1/net/dev')
         self.lock=Lock()
         self.previous={}
         self.history={}
