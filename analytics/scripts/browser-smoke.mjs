@@ -12,45 +12,46 @@ try {
  const go=async name=>{await page.getByTitle('Open navigation').click();await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name,exact:true}).click()};
  const shot=async name=>{if(dir){await mkdir(dir,{recursive:true});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:dir+'/'+name+'.png',fullPage:true})}};
  const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
- let liveTrafficRequests=0,networkRequests=0,resourceRequests=0;
- page.on('request',r=>{if(r.url().includes('/api/timeseries?period=1m'))liveTrafficRequests++;if(r.url().includes('/api/network?'))networkRequests++;if(r.url().includes('/api/resources'))resourceRequests++});
- // Use a deterministic disk sample so the runner's device names and load do not affect chart assertions.
- await page.route(/\/api\/storage-io(?:\?|$)/,route=>{
-  const selected=new URL(route.request().url()).searchParams.get('device')||'fixture-a';
-  const points=[1,2].map(sec=>({timestamp:new Date(Date.UTC(2026,0,1,0,0,sec)).toISOString(),
-   read_bps:selected==='fixture-b'?32000:16000,write_bps:8000,read_iops:42,write_iops:10}));
-  return route.fulfill({json:{available:true,interval_seconds:1,device:selected,
-   devices:[{name:'fixture-a',major:8,minor:0},{name:'fixture-b',major:8,minor:1}],current:points.at(-1),points}});
- });
+ let liveTrafficRequests=0,telemetryConnections=0;
+ page.on('request',r=>{if(r.url().includes('/api/timeseries?period=1m'))liveTrafficRequests++});
+ page.on('websocket',ws=>{if(ws.url().includes('/api/telemetry'))telemetryConnections++});
  await page.route(/\/api\/storage-capacity(?:\?|$)/,route=>route.fulfill({json:{
   available:true,scope:'clickhouse_data_filesystem',total_bytes:1000000000,free_bytes:750000000,
   used_bytes:250000000,used_pct:25,
  }}));
  await page.route(/\/api\/cache-capacity(?:\?|$)/,route=>route.fulfill({json:{available:true,scope:'cache_filesystem',total_bytes:1000000000000,free_bytes:200000000000,used_bytes:800000000000,reserved_bytes:0,used_pct:80,device:'8:16'}}));
  await page.goto(base);
- await page.locator('.dash-network .recharts-area').first().waitFor();
+ await page.locator('.dash-network canvas').waitFor();
+ await page.locator('.dash-traffic canvas').waitFor();
  const diskSelector=page.getByRole('combobox',{name:'Storage device'});
  await page.getByRole('heading',{name:'Storage I/O',exact:true}).waitFor();
- await page.locator('.dash-storage .storage-values').getByText('Read 16 KB/s · 42 IOPS',{exact:true}).waitFor();
- await page.getByRole('group',{name:'Throughput'}).locator('.recharts-area').first().waitFor();
- await page.getByRole('group',{name:'Operations per second'}).locator('.recharts-area').first().waitFor();
- await diskSelector.selectOption('fixture-b');
- await page.locator('.dash-storage .storage-values').getByText('Read 32 KB/s · 42 IOPS',{exact:true}).waitFor();
- await diskSelector.selectOption('');
+ await page.getByRole('group',{name:'Throughput'}).locator('canvas').waitFor();
+ await page.getByRole('group',{name:'Operations per second'}).locator('canvas').waitFor();
+ await page.locator('.dash-resources .resource-chart canvas').waitFor();
+ await page.waitForFunction(()=>document.querySelector('.dash-network select')?.options.length>1);
+ const ifaceSelector=page.getByRole('combobox',{name:'Network interface'});
+ const ifaceValue=await ifaceSelector.locator('option').nth(1).getAttribute('value');
+ await ifaceSelector.selectOption(ifaceValue);
+ for(let i=0;i<30&&telemetryConnections<2;i++)await page.waitForTimeout(100);
+ assert.ok(telemetryConnections>=2,'network interface selection should reconnect the shared telemetry socket');
+ await page.waitForFunction(()=>document.querySelector('.dash-storage select')?.options.length>1);
+ const diskValue=await diskSelector.locator('option').nth(1).getAttribute('value');
+ await diskSelector.selectOption(diskValue);
+ for(let i=0;i<30&&telemetryConnections<3;i++)await page.waitForTimeout(100);
+ assert.ok(telemetryConnections>=3,'storage device selection should reconnect the shared telemetry socket');
  await page.getByRole('meter',{name:'ClickHouse filesystem used'}).waitFor();
  assert.equal(await page.getByRole('meter',{name:'ClickHouse filesystem used'}).getAttribute('aria-valuenow'),'25');
  await page.getByRole('combobox',{name:'Network interface'}).waitFor();
  await page.waitForFunction(()=>document.querySelector('.dash-network select')?.options.length>0);
- for(let i=0;i<30&&(liveTrafficRequests<2||networkRequests<2);i++)await page.waitForTimeout(500);
- assert.ok(liveTrafficRequests>=2&&networkRequests>=2,'live charts must refresh automatically');
+ for(let i=0;i<30&&(liveTrafficRequests<2||telemetryConnections<1);i++)await page.waitForTimeout(500);
+ assert.ok(liveTrafficRequests>=2&&telemetryConnections>=1,'cache traffic polling and shared live telemetry must connect automatically');
  await page.locator('.dash-app-row').filter({hasText:'Steam'}).waitFor();
  await page.locator('.dash-list-row').filter({hasText:'192.0.2.10'}).waitFor();
  await page.locator('.country-tile').filter({hasText:'Unknown'}).waitFor();
- await page.locator('.dash-chart .recharts-area').first().waitFor();
- await page.locator('.dash-resources .resource-chart .recharts-area').first().waitFor();
+ await page.locator('.dash-traffic canvas').waitFor();
+ await page.locator('.dash-resources .resource-chart canvas').waitFor();
  await page.locator('.dash-resources .resource-meta').getByText('RAM used / total').waitFor();
- for(let i=0;i<30&&resourceRequests<2;i++)await page.waitForTimeout(500);
- assert.ok(resourceRequests>=2,'resource metrics must refresh automatically');
+ assert.ok(telemetryConnections>=3,'network, storage and resource telemetry must share the live socket');
  assert.equal(await page.locator('.gauge-arc-svg').count(),6);
  await page.getByRole('meter',{name:'LanCache cache filesystem used'}).waitFor();
  assert.equal(await page.getByRole('meter',{name:'LanCache cache filesystem used'}).getAttribute('aria-valuenow'),'80');
