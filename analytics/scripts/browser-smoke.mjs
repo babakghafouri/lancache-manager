@@ -17,8 +17,8 @@ try {
  const go=async name=>{await page.getByTitle('Open navigation').click();await page.getByRole('navigation',{name:'Pages'}).getByRole('button',{name,exact:true}).click()};
  const shot=async name=>{if(dir){await mkdir(dir,{recursive:true});await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:dir+'/'+name+'.png',fullPage:true})}};
  const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
- let liveTrafficRequests=0,telemetryConnections=0;
- page.on('request',r=>{if(r.url().includes('/api/timeseries?period=1m'))liveTrafficRequests++});
+ let liveTrafficRequests=0,telemetryConnections=0;const timeseriesPeriods=[];
+ page.on('request',r=>{try{const u=new URL(r.url());if(u.pathname==='/api/timeseries'){liveTrafficRequests++;timeseriesPeriods.push(u.searchParams.get('period'));}}catch{}});
  page.on('websocket',ws=>{if(ws.url().includes('/api/telemetry'))telemetryConnections++});
  await page.route(/\/api\/storage-capacity(?:\?|$)/,route=>route.fulfill({json:{
   available:true,scope:'clickhouse_data_filesystem',total_bytes:1000000000,free_bytes:750000000,
@@ -28,6 +28,10 @@ try {
  await page.goto(base);
  await page.locator('.dash-network canvas').waitFor();
  await page.locator('.dash-traffic canvas').waitFor();
+ assert.ok(timeseriesPeriods.includes('1h'),'default selected range should be requested for cache traffic');
+ await page.getByRole('button',{name:'15 minutes',exact:true}).click();
+ for(let i=0;i<30&&!timeseriesPeriods.includes('15m');i++)await page.waitForTimeout(100);
+ assert.ok(timeseriesPeriods.includes('15m'),'changing the time range must request matching cache traffic history');
  const diskSelector=page.getByRole('combobox',{name:'Storage device'});
  await page.getByRole('heading',{name:'Storage I/O',exact:true}).waitFor();
  await page.getByRole('group',{name:'Throughput'}).locator('canvas').waitFor();
