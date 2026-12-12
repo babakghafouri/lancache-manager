@@ -27,10 +27,10 @@ curl -fsS -u "$DASHBOARD_USER:$DASHBOARD_PASSWORD" "$base/" | grep -q 'id="root"
 api 'kpi?period=15m' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["total_bytes"]==1500 and x["hit_bytes"]==1000 and x["miss_bytes"]==500'
 api 'timeseries?period=15m' | python -c 'import json,sys; assert json.load(sys.stdin)["points"]'
 api 'timeseries?period=1m' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["bucket_seconds"]==1 and x["points"]'
-api 'network' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["interfaces"] and x["points"]'
-api 'resources' | python -c 'import json,sys; x=json.load(sys.stdin); c=x["current"]; assert x["available"] and c["logical_cpus"]>0 and c["ram_total_bytes"]>0 and 0<=c["cpu_pct"]<=100 and 0<=c["ram_pct"]<=100 and x["points"]'
+api 'network' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["interfaces"] and len(x["points"])>=2'
+api 'resources' | python -c 'import json,sys; x=json.load(sys.stdin); c=x["current"]; assert x["available"] and c["logical_cpus"]>0 and c["ram_total_bytes"]>0 and 0<=c["cpu_pct"]<=100 and 0<=c["ram_pct"]<=100 and len(x["points"])>=2'
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/storage-io")" = 401 ]
-api 'storage-io' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["devices"] and x["device"]; c=x["current"]; assert all(c[k]>=0 for k in ("read_bps","write_bps","read_iops","write_iops"))'
+api 'storage-io' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["devices"] and x["device"] and len(x["points"])>=2; c=x["current"]; assert all(c[k]>=0 for k in ("read_bps","write_bps","read_iops","write_iops"))'
 api 'storage-io?device=xc-not-present' | python -c 'import json,sys; x=json.load(sys.stdin); assert not x["available"] and x["current"] is None and x["device"]=="xc-not-present"'
 api 'cache-capacity' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["scope"]=="cache_filesystem" and x["used_bytes"]+x["free_bytes"]+x["reserved_bytes"]==x["total_bytes"]>0 and x["device"]'
 api 'storage-capacity' | python -c 'import json,sys; x=json.load(sys.stdin); assert x["available"] and x["scope"]=="clickhouse_data_filesystem" and x["used_bytes"]+x["free_bytes"]==x["total_bytes"]>0'
@@ -60,6 +60,26 @@ for _ in $(seq 1 30); do grep -q READY "$root/ws.out" && break; sleep 1; done
 grep -q READY "$root/ws.out" || { cat "$root/ws.out"; exit 1; }
 append HIT 999
 wait "$ws_pid" || { cat "$root/ws.out"; exit 1; }
+
+compose exec -T -e WS_USER="$DASHBOARD_USER" -e WS_PASS="$DASHBOARD_PASSWORD" backend python -u - <<'PY' > "$root/telemetry.out" 2>&1 &
+import asyncio,base64,json,os
+from websockets.legacy.client import connect
+async def test():
+    auth=base64.b64encode((os.environ['WS_USER']+':'+os.environ['WS_PASS']).encode()).decode()
+    async with connect('ws://frontend:8080/api/telemetry',origin='http://frontend:8080',extra_headers={'Authorization':'Basic '+auth}) as ws:
+        ready=json.loads(await asyncio.wait_for(ws.recv(),15))
+        assert ready['type']=='ready'
+        for key in ('network','resources','storage'):
+            assert key in ready and ready[key]['available'] and ready[key]['points']
+        sample=json.loads(await asyncio.wait_for(ws.recv(),5))
+        assert sample['type']=='sample'
+        for key in ('network','resources','storage'):
+            assert 'point' in sample[key]
+        print('PASS: shared telemetry WebSocket history and one-second samples.')
+asyncio.run(test())
+PY
+telemetry_pid=$!
+wait "$telemetry_pid" || { cat "$root/telemetry.out"; exit 1; }
 wait_count 3
 mv "$LANCACHE_LOG_DIR/access.log" "$LANCACHE_LOG_DIR/access.log.1"
 append MISS 77; chmod 644 "$LANCACHE_LOG_DIR/access.log"
